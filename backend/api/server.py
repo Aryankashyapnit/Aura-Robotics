@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from backend.simulation.mujoco_runner import AuraSimulationRunner, HAS_MUJOCO, JOINT_IDS, JOINT_LIMITS, NEUTRAL_POSE
 from backend.training.gym_env_stub import AuraHumanoidsGymEnv, GymTaskId
 from backend.training.sb3_trainer import SB3TrainingManager
+from backend.vision.cv_detector import OpenCvPerceptionPipeline
 
 app = FastAPI(title="AURA Robotics MK-05 Physical AI Server", version="0.5.0")
 app.add_middleware(
@@ -31,6 +32,7 @@ app.add_middleware(
 runner = AuraSimulationRunner()
 rl_interface = AuraHumanoidsGymEnv()
 sb3_manager = SB3TrainingManager()
+cv_pipeline = OpenCvPerceptionPipeline()
 operating_mode: str = "dynamic"  # "kinematic" | "dynamic" | "policy_execution"
 
 
@@ -58,6 +60,11 @@ class DeployRequest(BaseModel):
 
 class ModeRequest(BaseModel):
     mode: str
+
+
+class VisionDetectRequest(BaseModel):
+    image_base64: str
+    fov_deg: float = 72.0
 
 
 @app.get("/health")
@@ -153,6 +160,11 @@ def rl_deploy(req: DeployRequest) -> Dict[str, Any]:
 @app.get("/api/rl/checkpoints")
 def rl_checkpoints() -> Dict[str, Any]:
     return {"checkpoints": sb3_manager.list_checkpoints()}
+
+
+@app.post("/api/vision/detect")
+def vision_detect(req: VisionDetectRequest) -> Dict[str, Any]:
+    return cv_pipeline.detect_from_base64(req.image_base64, fov_deg=req.fov_deg)
 
 
 @app.websocket("/ws/sim")

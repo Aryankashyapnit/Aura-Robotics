@@ -83,3 +83,29 @@ def test_sb3_ppo_train_evaluate_and_deploy():
     assert ev["ok"] is True
     dep = mgr.deploy(task="standing_balance")
     assert dep["ok"] is True
+
+
+def test_opencv_perception_manipulation_and_urdf(tmp_path):
+    import numpy as np
+    from backend.vision.cv_detector import OpenCvPerceptionPipeline
+    from backend.simulation.mujoco_manipulation_eval import evaluate_mujoco_arm_reaching_baseline
+    from scripts.export_urdf import export_urdf
+
+    cv = OpenCvPerceptionPipeline()
+    img = np.zeros((300, 480, 3), dtype=np.uint8)
+    img[110:170, 210:270] = (35, 35, 225)
+    det = cv.detect_from_bgr(img)
+    assert det["source"] == "opencv_image_inference"
+    assert len(det["detections"]) >= 1
+    assert det["detections"][0]["label"] == "Red Cube"
+    assert det["detections"][0]["estimatedDepthMeters"] > 0
+
+    reach = evaluate_mujoco_arm_reaching_baseline(n_trials=3)
+    assert reach["trials"] == 3
+    assert math.isfinite(reach["mean_ee_error_m"])
+
+    urdf_path = export_urdf(str(tmp_path / "aura_test.urdf"))
+    with open(urdf_path, "r", encoding="utf-8") as f:
+        xml = f.read()
+    assert 'name="j_r_shoulder_pitch"' in xml
+    assert 'name="j_l_ankle_pitch"' in xml

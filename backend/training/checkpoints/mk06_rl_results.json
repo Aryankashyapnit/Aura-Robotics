@@ -1,0 +1,14 @@
+{
+  "phase4": {
+    "phase": "phase4_learned_locomotion",
+    "train_steps": 6144,
+    "train_wall_s": 52.66,
+    "eval_episodes": 5,
+    "success_count": 0,
+    "fall_count": 0,
+    "mean_walk_distance_m": -0.011,
+    "max_walk_distance_m": -0.011,
+    "mean_vel_err_mps": 0.35,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_locomotion.zip"
+  }
+}

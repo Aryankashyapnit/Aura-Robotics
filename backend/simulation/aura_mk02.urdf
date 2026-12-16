@@ -1,0 +1,424 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="aura_mk02">
+  <link name="base_link" />
+  <link name="link_neck_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_neck_yaw" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_neck_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.2217" upper="1.2217" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_neck_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_neck_pitch" type="revolute">
+    <parent link="link_neck" />
+    <child link="link_neck_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.5585" upper="0.6632" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_waist_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_waist_yaw" type="revolute">
+    <parent link="base_link" />
+    <child link="link_waist_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.7854" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_waist_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_waist_pitch" type="revolute">
+    <parent link="link_waist_yaw" />
+    <child link="link_waist_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4363" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_waist_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_waist_roll" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_waist_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.3840" upper="0.3840" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_shoulder_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_shoulder_pitch" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_l_shoulder_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.8798" upper="1.1345" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_shoulder_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_shoulder_roll" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_l_shoulder_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.2618" upper="2.0944" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_shoulder_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_shoulder_yaw" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_l_shoulder_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.5708" upper="1.5708" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_elbow_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_elbow_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_elbow_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.3562" upper="0.0000" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_forearm_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_forearm_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_forearm_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.9199" upper="1.9199" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_wrist_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_wrist_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_wrist_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.1345" upper="1.1345" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_wrist_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_wrist_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_wrist_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.7854" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_fingers_curl">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_fingers_curl" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_fingers_curl" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.4835" upper="0.1745" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_thumb_curl">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_thumb_curl" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_thumb_curl" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.1345" upper="0.2618" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_shoulder_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_shoulder_pitch" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_r_shoulder_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.8798" upper="1.1345" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_shoulder_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_shoulder_roll" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_r_shoulder_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.0944" upper="0.2618" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_shoulder_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_shoulder_yaw" type="revolute">
+    <parent link="link_torso" />
+    <child link="link_r_shoulder_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.5708" upper="1.5708" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_elbow_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_elbow_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_elbow_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.3562" upper="0.0000" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_forearm_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_forearm_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_forearm_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.9199" upper="1.9199" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_wrist_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_wrist_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_wrist_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.1345" upper="1.1345" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_wrist_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_wrist_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_wrist_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.7854" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_fingers_curl">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_fingers_curl" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_fingers_curl" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.1745" upper="1.4835" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_thumb_curl">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_thumb_curl" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_thumb_curl" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.2618" upper="1.1345" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_hip_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_hip_yaw" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_hip_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.7854" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_hip_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_hip_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_hip_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.4363" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_hip_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_hip_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_hip_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.0071" upper="0.6109" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_knee_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_knee_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_knee_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="0.0000" upper="2.3562" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_ankle_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_ankle_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_ankle_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.9774" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_l_ankle_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_l_ankle_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_l_ankle_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.4363" upper="0.4363" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_hip_yaw">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_hip_yaw" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_hip_yaw" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.7854" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_hip_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_hip_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_hip_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.7854" upper="0.4363" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_hip_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_hip_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_hip_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.0071" upper="0.6109" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_knee_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_knee_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_knee_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="0.0000" upper="2.3562" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_ankle_pitch">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_ankle_pitch" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_ankle_pitch" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.9774" upper="0.7854" effort="180" velocity="6.0" />
+  </joint>
+  <link name="link_r_ankle_roll">
+    <inertial>
+      <mass value="1.5" />
+      <inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02" />
+    </inertial>
+  </link>
+  <joint name="j_r_ankle_roll" type="revolute">
+    <parent link="base_link" />
+    <child link="link_r_ankle_roll" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.4363" upper="0.4363" effort="180" velocity="6.0" />
+  </joint>
+</robot>
