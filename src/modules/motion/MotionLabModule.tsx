@@ -13,8 +13,9 @@ import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
 import { evaluateMotionClip } from '@/robotics/motion/motionPresets';
-import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
-import { liveFrameState } from '@/robotics/model/liveFrameState';
+import { solveArmInverseKinematics, solveLegSquatIk } from '@/robotics/kinematics/kinematics';
+import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
+import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
 import { triggerTextDownload } from '@/services/telemetryExport';
 import { ActionButton, CompactSlider, SectionHeader, StatRow } from '@/components/ui/EngineeringControls';
 import type { MotionClip } from '@/types/robotics';
@@ -46,7 +47,14 @@ export function MotionLabModule() {
   const startRecordingClip = useSimulationStore((s) => s.startRecordingClip);
   const stopRecordingClip = useSimulationStore((s) => s.stopRecordingClip);
 
-  const [recName, setRecName] = useState('Recorded Reach');
+  const recNameState = useState('Recorded Reach');
+  const recName = recNameState[0];
+  const setRecName = recNameState[1];
+  const [squatDepthCm, setSquatDepthCm] = useState(0);
+  const manip = useManipulationStore();
+  const playgroundObjects = useSimulationStore((s) => s.playgroundObjects);
+  const [pickObjId, setPickObjId] = useState('obj_red_cube');
+  const [destBinId, setDestBinId] = useState('obj_target_bin');
   const activeClip = motionClips.find((c) => c.id === activeClipId) ?? motionClips[0]!;
 
   const runIkSolve = (targetOverride?: [number, number, number]) => {
@@ -58,6 +66,7 @@ export function MotionLabModule() {
       arm: ik.arm,
       target: tgt,
       initialPose: useRobotStore.getState().targetAngles,
+      rootPosition: liveFrameState.rootPosition,
       includeWaist: ik.includeWaist,
       damping: ik.damping,
       maxIterations: 75,
@@ -227,6 +236,99 @@ export function MotionLabModule() {
             value={`${(ik.lastErrorMeters * 100).toFixed(2)} cm`}
             accent={ik.converged ? 'green' : 'amber'}
           />
+        </div>
+      </div>
+
+      {/* Grounded Foot-Target Leg IK Squat */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
+        <SectionHeader title="Grounded Leg Squat IK" />
+        <CompactSlider
+          label="Pelvis Drop (Feet Planted)"
+          value={squatDepthCm}
+          min={0}
+          max={36}
+          step={1}
+          unit="cm"
+          onChange={(cm) => {
+            setSquatDepthCm(cm);
+            if (simulationMode !== 'kinematic') setSimulationMode('kinematic');
+            const next = solveLegSquatIk(cm / 100, useRobotStore.getState().targetAngles);
+            setPose(next);
+          }}
+        />
+        <div className="text-[10px] text-[#929BA5]">
+          Solves bilateral hip/knee/ankle flexion while anchoring soles at <span className="font-mono text-[#76E34D]">Y = 0.000 m</span>.
+        </div>
+      </div>
+
+      {/* Physical Object Manipulation (IK + Finger Grasp + Bin Verification) */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
+        <SectionHeader title="Object Pick & Place (IK + Grasp)" />
+        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+          <select
+            aria-label="Object to grasp"
+            value={pickObjId}
+            onChange={(e) => setPickObjId(e.target.value)}
+            className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-1 text-[#F2F4F5]"
+          >
+            {getLivePlaygroundObjects(playgroundObjects)
+              .filter((o) => !o.isStatic && (o.type === 'cube' || o.type === 'sphere'))
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+          </select>
+          <select
+            aria-label="Destination container"
+            value={destBinId}
+            onChange={(e) => setDestBinId(e.target.value)}
+            className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-1 text-[#F2F4F5]"
+          >
+            {playgroundObjects
+              .filter((o) => o.type === 'container')
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div className="flex gap-1.5">
+          <ActionButton
+            variant="primary"
+            className="flex-1"
+            data-testid="manipulation-start-btn"
+            onClick={() => manip.startPickAndPlace(pickObjId, destBinId)}
+          >
+            <Play className="h-3.5 w-3.5" /> Pick &amp; Place
+          </ActionButton>
+          {manip.phase !== 'idle' && manip.phase !== 'succeeded' && manip.phase !== 'failed' && manip.phase !== 'stopped' && (
+            <ActionButton variant="danger" onClick={() => manip.cancelManipulation(false)}>
+              Abort
+            </ActionButton>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="h-1.5 w-full overflow-hidden rounded bg-[#090B0D]">
+            <div
+              className={`h-full transition-[width] duration-150 ${
+                manip.phase === 'failed' || manip.phase === 'stopped'
+                  ? 'bg-[#EF5350]'
+                  : 'bg-[#76E34D]'
+              }`}
+              style={{ width: `${manip.progressPct}%` }}
+            />
+          </div>
+          <StatRow label="Stage" value={manip.phase.toUpperCase()} accent={manip.verifiedInsideContainer ? 'green' : 'default'} />
+          <div className="text-[10px] text-[#929BA5]">{manip.currentAction}</div>
+          {manip.failureReason && (
+            <div className="rounded border border-[#EF5350]/50 bg-[#EF5350]/10 p-1 text-[10px] text-[#EF5350]">
+              {manip.failureReason}
+            </div>
+          )}
         </div>
       </div>
 

@@ -60,7 +60,7 @@ export function LeftSidebar() {
 
       {!collapsed && (
         <div className="border-t border-[#292F36] p-2 text-[10px] text-[#929BA5]">
-          <div className="font-mono text-[#F2F4F5]">AURA MK-01</div>
+          <div className="font-mono text-[#F2F4F5]">AURA MK-02</div>
           <div>1.75m · 65kg (Conceptual)</div>
           <div className="text-[#76E34D] font-mono">35 DOF Active</div>
         </div>

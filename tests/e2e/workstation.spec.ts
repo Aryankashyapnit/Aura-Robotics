@@ -15,22 +15,30 @@ function attachErrorGuards(page: Page) {
 }
 
 test.describe('AURA Robotics Workstation E2E Workflows', () => {
-  test('Studio articulation, Anatomy exploded view, and Motion IK/playback work error-free', async ({
+  test('Studio articulation, Grounded Squat, Anatomy exploded view, Motion IK/playback, and Showcase Mode work error-free', async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
     await page.goto('/');
+    await expect(page.getByTestId('viewport-loading')).toBeHidden({ timeout: 35_000 });
 
     await expect(page.getByText('AURA ROBOTICS')).toBeVisible();
     await expect(page.getByTestId('robot-viewport')).toBeVisible();
     await expect(page.locator('canvas').first()).toBeVisible();
 
-    // Robot Studio & Joint Slider Interaction
+    // Robot Studio, Joint Slider Interaction & Grounded Athletic Squat
     await page.getByTestId('nav-studio').click();
     const shoulderInput = page.getByTestId('joint-slider-j_r_shoulder_pitch-number');
     await expect(shoulderInput).toBeVisible();
     await shoulderInput.fill('-85');
     await shoulderInput.blur();
+
+    await page.getByRole('button', { name: /Athletic Squat/i }).click();
+    await page.waitForTimeout(1600);
+    await expect(page.getByText('L-FOOT: CONTACT')).toBeVisible();
+    await expect(page.getByText('R-FOOT: CONTACT')).toBeVisible();
+    await page.getByRole('button', { name: /Neutral \/ Ready/i }).click();
 
     // Anatomy Lab Exploded View & Exact 0% Restoration
     await page.getByTestId('nav-anatomy').click();
@@ -49,20 +57,39 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     await page.waitForTimeout(250);
     await page.getByTestId('motion-play-btn').click();
 
+    // Fullscreen Cinematic Showcase Mode & Instant Clean Exit
+    await page.getByTestId('topbar-showcase-btn').click();
+    await expect(page.getByTestId('showcase-overlay')).toBeVisible();
+    await expect(page.getByTestId('nav-studio')).toBeHidden();
+    await page.waitForTimeout(500);
+    await page.getByTestId('showcase-exit-btn').click();
+    await expect(page.getByTestId('showcase-overlay')).toBeHidden();
+    await expect(page.getByTestId('nav-studio')).toBeVisible();
+
     expect(failedRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Physics playground and Vision head camera feed work cleanly', async ({ page }) => {
+  test('Pick-and-Place, Physics playground, Vision HUD, Mission Control, Training sweep, Telemetry CSV & Project Persistence work cleanly', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
     const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
     await page.goto('/');
+    await expect(page.getByTestId('viewport-loading')).toBeHidden({ timeout: 35_000 });
+
+    // Motion Lab Collision-Aware Pick-and-Place into Hollow Container
+    await page.getByTestId('nav-motion').click();
+    await page.getByTestId('manipulation-start-btn').click();
+    await expect(page.getByText('SUCCEEDED')).toBeVisible({ timeout: 65_000 });
+    await expect(page.getByText(/Verified:.*Target Tote Container/i)).toBeVisible();
 
     // Physics Lab Spawn, Dynamic Mode Switch & Safe Reset
     await page.getByTestId('nav-physics').click();
     await page.getByTestId('spawn-cube').click();
     await page.getByTestId('mode-dynamic').click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
     await page.getByTestId('physics-reset-btn').click();
     await page.getByTestId('mode-kinematic').click();
 
@@ -71,17 +98,6 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     await expect(page.getByTestId('vision-feed-canvas')).toBeVisible();
     await page.getByTestId('vision-capture-btn').click();
     await expect(page.getByTestId('vision-captured-frame')).toBeVisible();
-
-    expect(failedRequests).toEqual([]);
-    expect(pageErrors).toEqual([]);
-    expect(consoleErrors).toEqual([]);
-  });
-
-  test('AI Mission Control, Training Lab sweep, Telemetry CSV & Project Persistence', async ({
-    page,
-  }) => {
-    const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
-    await page.goto('/');
 
     // AI Mission Control Supported & Unsupported Commands
     await page.getByTestId('nav-mission-control').click();
@@ -94,8 +110,9 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     await page.getByTestId('mission-command-submit').click();
     await expect(page.getByTestId('mission-latest-report')).toContainText('UNSUPPORTED');
 
-    // Training Lab Real Parameter Sweep
+    // Training Lab Episode & Parameter Sweep
     await page.getByTestId('nav-training').click();
+    await page.getByTestId('training-run-episode').click();
     await page.getByTestId('training-run-sweep').click();
     await expect(page.getByText('12 / 12')).toBeVisible();
 

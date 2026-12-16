@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILTIN_POSE_PRESETS,
   createNeutralPose,
   deg,
   estimateJointPdTorqueNm,
@@ -11,7 +12,11 @@ import {
   computeStabilityFromLinks,
   computeStabilityState,
   solveArmInverseKinematics,
+  solveFootTargetLegIk,
+  solveGroundedRootPose,
+  solveLegSquatIk,
 } from '@/robotics/kinematics/kinematics';
+import { createDefaultPlaygroundObjects } from '@/services/projectStorage';
 
 describe('Forward Kinematics, Inverse Kinematics & Static Stability', () => {
   it('computes symmetric neutral end-effectors and ground-level feet via FK', () => {
@@ -98,5 +103,41 @@ describe('Forward Kinematics, Inverse Kinematics & Static Stability', () => {
 
     expect(estimateJointPdTorqueNm(1.0, 0.5, 0.2, 100, 10, false)).toBeCloseTo(48, 4);
     expect(estimateJointPdTorqueNm(1.0, 0.5, 0.2, 100, 10, true)).toBe(0);
+  });
+
+  it('pins feet at ground Y=0 during Squat & Leg IK and seats pelvis on bench during Sit', () => {
+    const objs = createDefaultPlaygroundObjects();
+    const squatPreset = BUILTIN_POSE_PRESETS.find((p) => p.id === 'pose_squat')!;
+    const groundedSquat = solveGroundedRootPose(squatPreset.angles, objs);
+    expect(groundedSquat.rootPosition[1]).toBeLessThan(-0.2);
+
+    const fkSquat = computeForwardKinematics(squatPreset.angles, groundedSquat.rootPosition);
+    expect(fkSquat.endEffectors.leftFoot[1]).toBeCloseTo(0, 2);
+    expect(fkSquat.endEffectors.rightFoot[1]).toBeCloseTo(0, 2);
+    const stSquat = computeStabilityState(squatPreset.angles, groundedSquat.rootPosition);
+    expect(stSquat.leftFootContact).toBe(true);
+    expect(stSquat.rightFootContact).toBe(true);
+    expect(stSquat.isStaticallyStable).toBe(true);
+
+    // Analytic Leg Squat IK keeps soles planted and joint angles clamped
+    const ikSquatPose = solveLegSquatIk(0.28, createNeutralPose());
+    const ikRoot = solveGroundedRootPose(ikSquatPose, objs);
+    const fkIkSquat = computeForwardKinematics(ikSquatPose, ikRoot.rootPosition);
+    expect(fkIkSquat.endEffectors.leftFoot[1]).toBeCloseTo(0, 2);
+    const footTargetPose = solveFootTargetLegIk('l', 0.14, 0.18, createNeutralPose());
+    expect(footTargetPose['j_l_knee_pitch']).toBeGreaterThan(0);
+
+    // Sit rests cleanly on inspection bench when present and flags unsupported when absent
+    const sitPreset = BUILTIN_POSE_PRESETS.find((p) => p.id === 'pose_sit')!;
+    const seatedWithBench = solveGroundedRootPose(sitPreset.angles, objs);
+    expect(seatedWithBench.seatedOnBench).toBe(true);
+    expect(seatedWithBench.unsupportedSit).toBe(false);
+    const fkSit = computeForwardKinematics(sitPreset.angles, seatedWithBench.rootPosition);
+    expect(fkSit.endEffectors.leftFoot[1]).toBeCloseTo(0, 2);
+
+    const noChair = objs.filter((o) => o.type !== 'chair');
+    const seatedNoBench = solveGroundedRootPose(sitPreset.angles, noChair);
+    expect(seatedNoBench.seatedOnBench).toBe(false);
+    expect(seatedNoBench.unsupportedSit).toBe(true);
   });
 });

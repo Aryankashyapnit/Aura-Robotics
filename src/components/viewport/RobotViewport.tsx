@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { Physics, useAfterPhysicsStep, useRapier } from '@react-three/rapier';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Physics, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import {
   Axis3D,
@@ -39,21 +39,56 @@ function checkWebGL2Support(): boolean {
   }
 }
 
+const FIXED_PHYSICS_DT = 1 / 60;
+
+function ViewportResizeSync() {
+  const { gl, size, setSize } = useThree();
+  useEffect(() => {
+    const parent = gl.domElement.parentElement;
+    if (!parent || typeof ResizeObserver === 'undefined') return;
+    const sync = () => {
+      const pw = parent.clientWidth;
+      const ph = parent.clientHeight;
+      if (pw > 0 && ph > 0 && (Math.abs(pw - size.width) > 2 || Math.abs(ph - size.height) > 2)) {
+        setSize(pw, ph);
+      }
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [gl, size.width, size.height, setSize]);
+  return null;
+}
+
 function PhysicsManualStepper() {
   const { step } = useRapier();
   const stepRequestCount = useSimulationStore((s) => s.stepRequestCount);
   const isPlaying = useSimulationStore((s) => s.isPlaying);
+  const emergencyStopped = useSimulationStore((s) => s.emergencyStopped);
   const simSpeed = useSimulationStore((s) => s.physicsConfig.simSpeed);
+  const accRef = useRef(0);
 
-  useAfterPhysicsStep(() => {
-    liveFrameState.rapierStepCount += 1;
+  useFrame((_, rawDelta) => {
+    if (!isPlaying || emergencyStopped) {
+      accRef.current = 0;
+      return;
+    }
+    const clampedDelta = Math.min(rawDelta, 0.1);
+    accRef.current = Math.min(FIXED_PHYSICS_DT * 6, accRef.current + clampedDelta * simSpeed);
+    while (accRef.current >= FIXED_PHYSICS_DT) {
+      step(FIXED_PHYSICS_DT);
+      liveFrameState.rapierStepCount += 1;
+      accRef.current -= FIXED_PHYSICS_DT;
+    }
   });
 
   useEffect(() => {
-    if (!isPlaying && stepRequestCount > 0) {
-      step((1 / 60) * simSpeed);
+    if (!isPlaying && !emergencyStopped && stepRequestCount > 0) {
+      step(FIXED_PHYSICS_DT);
+      liveFrameState.rapierStepCount += 1;
     }
-  }, [stepRequestCount, isPlaying, simSpeed, step]);
+  }, [stepRequestCount, isPlaying, emergencyStopped, step]);
 
   return null;
 }
@@ -85,6 +120,7 @@ export function RobotViewport() {
   const showLabels = useUiStore((s) => s.showLabels);
   const showStability = useUiStore((s) => s.showStability);
   const qualityPreset = useUiStore((s) => s.qualityPreset);
+  const showcaseActive = useUiStore((s) => s.showcaseActive);
   const dpr = useUiStore((s) => s.dpr);
   const webglSupported = useUiStore((s) => s.webglSupported);
 
@@ -95,11 +131,12 @@ export function RobotViewport() {
   const toggleFlag = useUiStore((s) => s.toggleFlag);
   const requestScreenshot = useUiStore((s) => s.requestScreenshot);
   const setGraphicsCapabilities = useUiStore((s) => s.setGraphicsCapabilities);
+  const setGpuInfo = useUiStore((s) => s.setGpuInfo);
   const ikEnabled = useRobotStore((s) => s.ik.enabled);
   const setIkConfig = useRobotStore((s) => s.setIkConfig);
 
   const simulationMode = useSimulationStore((s) => s.simulationMode);
-  const isPlaying = useSimulationStore((s) => s.isPlaying);
+  const backendStatus = useSimulationStore((s) => s.backendStatus);
   const emergencyStopped = useSimulationStore((s) => s.emergencyStopped);
   const physicsConfig = useSimulationStore((s) => s.physicsConfig);
   const physicsResetNonce = useSimulationStore((s) => s.physicsResetNonce);
@@ -135,16 +172,43 @@ export function RobotViewport() {
         </div>
       ) : (
         <Canvas
-          shadows={qualityPreset === 'low' ? false : 'percentage'}
+          shadows={qualityPreset === 'low' ? false : qualityPreset === 'medium' ? true : 'soft'}
           dpr={dpr}
           gl={{
             antialias: qualityPreset !== 'low',
             preserveDrawingBuffer: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.18,
+            toneMappingExposure: qualityPreset === 'ultra' ? 1.14 : 1.12,
             powerPreference: 'high-performance',
           }}
           onCreated={({ gl }) => {
+            const ctx = gl.getContext();
+            let renderer = 'WebGL2 Rasterizer';
+            let vendor = 'Unknown';
+            try {
+              const dbg = ctx.getExtension('WEBGL_debug_renderer_info');
+              if (dbg) {
+                renderer = String(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? renderer);
+                vendor = String(ctx.getParameter(dbg.UNMASKED_VENDOR_WEBGL) ?? vendor);
+              }
+            } catch {
+              // Ignore browser extension restriction
+            }
+            const lowTier = /swiftshader|llvmpipe|software|microsoft basic/i.test(renderer);
+            const dedicated = /nvidia|rtx|gtx|radeon rx|arc/i.test(renderer);
+            const hardwareTier = lowTier ? 'software' : dedicated ? 'dedicated' : 'integrated';
+            const recommendedPreset = lowTier ? 'medium' : dedicated ? 'ultra' : 'high';
+            setGpuInfo({
+              renderer,
+              vendor,
+              maxTextureSize: gl.capabilities.maxTextureSize,
+              maxSamples: gl.capabilities.maxSamples ?? 0,
+              hardwareTier,
+              recommendedPreset,
+            });
+            if (lowTier && useUiStore.getState().qualityPreset === 'high') {
+              useUiStore.getState().setQualityPreset('medium');
+            }
             gl.domElement.addEventListener('webglcontextlost', (e) => {
               e.preventDefault();
               setContextLost(true);
@@ -152,6 +216,7 @@ export function RobotViewport() {
           }}
         >
           <CameraRig />
+          <ViewportResizeSync />
           <EnvironmentRig
             preset={environment}
             quality={qualityPreset}
@@ -164,13 +229,13 @@ export function RobotViewport() {
             <Physics
               key={`physics_${simulationMode}_${physicsResetNonce}`}
               gravity={[0, physicsConfig.gravity, 0]}
-              timeStep={1 / 60}
-              numSolverIterations={12}
+              timeStep={FIXED_PHYSICS_DT}
+              numSolverIterations={10}
               numInternalPgsIterations={4}
-              paused={!isPlaying || emergencyStopped}
+              paused
             >
               <PhysicsManualStepper />
-              {simulationMode === 'dynamic' && <DynamicPhysicsRobot />}
+              {simulationMode === 'dynamic' && backendStatus !== 'connected' && <DynamicPhysicsRobot />}
               <PlaygroundObjectsLayer />
             </Physics>
 
@@ -188,13 +253,14 @@ export function RobotViewport() {
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
           <div className="rounded border border-[#292F36] bg-[#111418]/92 px-3.5 py-2 font-mono text-[11px] text-[#76E34D] shadow-lg">
-            Loading AURA MK-01 CAD & Rapier Physics...
+            Loading AURA MK-02 CAD & Rapier Physics...
           </div>
         </div>
       )}
 
       {/* Top Viewport HUD Row (Status Badge + Camera/Render Toolbar) */}
-      <div className="pointer-events-none absolute top-2.5 inset-x-2.5 flex flex-wrap items-start justify-between gap-2">
+      {!showcaseActive && (
+        <div className="pointer-events-none absolute top-2.5 inset-x-2.5 flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
         <div className="pointer-events-auto flex items-center gap-1.5 rounded border border-[#292F36] bg-[#111418]/92 px-2.5 py-1 text-[11px]">
           <span
@@ -206,7 +272,7 @@ export function RobotViewport() {
                   : 'bg-[#76E34D]'
             }`}
           />
-          <span className="font-semibold tracking-wide text-[#F2F4F5]">AURA MK-01</span>
+          <span className="font-semibold tracking-wide text-[#F2F4F5]">AURA MK-02</span>
           <span className="text-[#292F36]">|</span>
           <span className="font-mono text-[#929BA5]">
             {emergencyStopped
@@ -365,9 +431,10 @@ export function RobotViewport() {
         </div>
       </div>
       </div>
+      )}
 
       {/* Bottom-Left Foot Contact Telemetry Strip */}
-      {latestTelemetry && (
+      {latestTelemetry && !showcaseActive && (
         <div className="pointer-events-none absolute bottom-2.5 left-2.5 hidden md:flex items-center gap-2 rounded border border-[#292F36] bg-[#111418]/90 px-2.5 py-1 font-mono text-[10px] text-[#929BA5]">
           <span>
             L-FOOT:{' '}

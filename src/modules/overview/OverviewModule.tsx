@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, Box, Brain, Camera, Cpu, FlaskConical, Layers, Play } from 'lucide-react';
+import { ArrowRight, Bot, Box, Brain, Camera, Cpu, Film, FlaskConical, Layers, Play } from 'lucide-react';
 import { AURA_MK01_METADATA, COMPONENT_SPECS, TOTAL_CONCEPTUAL_MASS_KG } from '@/robotics/model/robotSpec';
 import { JOINT_DEFINITIONS } from '@/robotics/joints/jointConfig';
 import { useUiStore } from '@/stores/useUiStore';
@@ -9,7 +9,7 @@ import type { ModuleId } from '@/types/robotics';
 
 const QUICK_LAUNCH: { id: ModuleId; title: string; desc: string; icon: typeof Bot }[] = [
   { id: 'studio', title: 'Robot Studio', desc: '35-DOF pose control, materials & environments', icon: Bot },
-  { id: 'anatomy', title: 'Anatomy Lab', desc: '0–100% exploded view & 68 CAD assemblies', icon: Layers },
+  { id: 'anatomy', title: 'Anatomy Lab', desc: `0–100% exploded view & ${COMPONENT_SPECS.length} CAD assemblies`, icon: Layers },
   { id: 'motion', title: 'Motion Lab', desc: 'FK/IK arm target solver & keyframe timeline', icon: Play },
   { id: 'physics', title: 'Physics Lab', desc: 'Rapier dynamic bodies, spawner & COM stability', icon: Box },
   { id: 'vision', title: 'Vision Lab', desc: 'Head RGB/depth viewport & ground-truth labels', icon: Camera },
@@ -19,6 +19,7 @@ const QUICK_LAUNCH: { id: ModuleId; title: string; desc: string; icon: typeof Bo
 
 export function OverviewModule() {
   const setActiveModule = useUiStore((s) => s.setActiveModule);
+  const setShowcaseActive = useUiStore((s) => s.setShowcaseActive);
   const simulationMode = useSimulationStore((s) => s.simulationMode);
   const latest = useTelemetryStore((s) => s.latest);
 
@@ -80,13 +81,19 @@ export function OverviewModule() {
         })}
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex gap-1.5">
         <ActionButton
           variant="primary"
           className="flex-1"
           onClick={() => setActiveModule('studio')}
         >
           Open Robot Studio
+        </ActionButton>
+        <ActionButton
+          onClick={() => setShowcaseActive(true)}
+          title="Launch Cinematic Showcase"
+        >
+          <Film className="h-3.5 w-3.5 text-[#76E34D]" /> Showcase
         </ActionButton>
         <ActionButton
           className="flex-1"

@@ -22,8 +22,8 @@ const CATEGORIES: JointCategory[] = [
 ];
 
 const ENVIRONMENTS: { id: EnvironmentPreset; label: string }[] = [
-  { id: 'dark_studio', label: 'Dark Studio' },
-  { id: 'white_lab', label: 'White Lab' },
+  { id: 'dark_studio', label: 'Studio' },
+  { id: 'white_lab', label: 'Robotics Lab' },
   { id: 'warehouse', label: 'Warehouse' },
 ];
 
@@ -41,6 +41,7 @@ export function RobotStudioModule() {
   const showGround = useUiStore((s) => s.showGround);
   const showAxes = useUiStore((s) => s.showAxes);
   const showLabels = useUiStore((s) => s.showLabels);
+  const showColliders = useUiStore((s) => s.showColliders);
   const orthographic = useUiStore((s) => s.orthographic);
   const setEnvironment = useUiStore((s) => s.setEnvironment);
   const setRenderMode = useUiStore((s) => s.setRenderMode);
@@ -148,6 +149,15 @@ export function RobotStudioModule() {
               className="accent-[#76E34D]"
             />
             <span>Orthographic</span>
+          </label>
+          <label className="flex items-center gap-1.5 rounded border border-[#292F36] bg-[#111418] px-2 py-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showColliders}
+              onChange={() => toggleFlag('showColliders')}
+              className="accent-[#76E34D]"
+            />
+            <span>Collision Proxies</span>
           </label>
         </div>
 

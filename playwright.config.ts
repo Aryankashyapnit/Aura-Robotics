@@ -13,7 +13,14 @@ export default defineConfig({
     trace: 'on-first-retry',
     channel: 'chrome',
     launchOptions: {
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+      args: [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-webgl',
+        '--enable-unsafe-swiftshader',
+        '--disable-gpu-sandbox',
+        '--ignore-gpu-blocklist',
+      ],
     },
   },
   projects: [

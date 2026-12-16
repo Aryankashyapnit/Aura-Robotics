@@ -24,6 +24,7 @@ export function SettingsModule() {
   const reducedMotion = useUiStore((s) => s.reducedMotion);
   const webglSupported = useUiStore((s) => s.webglSupported);
   const webgpuAvailable = useUiStore((s) => s.webgpuAvailable);
+  const gpuInfo = useUiStore((s) => s.gpuInfo);
   const setQualityPreset = useUiStore((s) => s.setQualityPreset);
   const setDpr = useUiStore((s) => s.setDpr);
   const setReducedMotion = useUiStore((s) => s.setReducedMotion);
@@ -171,19 +172,26 @@ export function SettingsModule() {
       {/* Graphics & Performance */}
       <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
         <SectionHeader title="Rendering Quality & Accessibility" />
-        <div className="grid grid-cols-4 gap-1">
-          {(['low', 'medium', 'high', 'ultra'] as QualityPreset[]).map((q) => (
+        <div className="grid grid-cols-2 gap-1">
+          {(
+            [
+              ['low', 'Performance'],
+              ['medium', 'Balanced'],
+              ['high', 'High Quality'],
+              ['ultra', 'Cinematic'],
+            ] as [QualityPreset, string][]
+          ).map(([q, label]) => (
             <button
               key={q}
               type="button"
               onClick={() => setQualityPreset(q)}
-              className={`rounded border px-1.5 py-1 text-[11px] capitalize ${
+              className={`rounded border px-1.5 py-1 text-[11px] ${
                 qualityPreset === q
                   ? 'border-[#76E34D] bg-[#76E34D]/15 text-[#76E34D] font-medium'
                   : 'border-[#292F36] bg-[#111418] text-[#929BA5]'
               }`}
             >
-              {q}
+              {label}
             </button>
           ))}
         </div>
@@ -212,6 +220,15 @@ export function SettingsModule() {
           label="WebGPU API Probe"
           value={webgpuAvailable ? 'DETECTED (WebGL2 Active)' : 'UNAVAILABLE (WebGL2 Active)'}
         />
+        <StatRow
+          label="Detected GPU"
+          value={gpuInfo ? `${gpuInfo.hardwareTier.toUpperCase()} (${gpuInfo.maxTextureSize}px)` : 'Probing...'}
+        />
+        {gpuInfo && (
+          <div className="rounded bg-[#090B0D] px-2 py-1 font-mono text-[10px] text-[#929BA5] truncate" title={gpuInfo.renderer}>
+            {gpuInfo.renderer} · Recommended: {gpuInfo.recommendedPreset.toUpperCase()}
+          </div>
+        )}
       </div>
 
       {/* Optional Python / MuJoCo Bridge */}

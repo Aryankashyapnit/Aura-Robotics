@@ -6,12 +6,14 @@ import { WORKSTATION_MODULES } from '@/app/moduleRegistry';
 import { RightInspector } from '@/components/inspector/RightInspector';
 import { BottomDock } from '@/components/layout/BottomDock';
 import { RobotViewport } from '@/components/viewport/RobotViewport';
+import { ShowcaseController } from '@/modules/showcase/ShowcaseController';
 import { useUiStore } from '@/stores/useUiStore';
 import { useProjectStore } from '@/stores/useProjectStore';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
 import { backendBridge } from '@/services/backendBridge';
+import { liveFrameState } from '@/robotics/model/liveFrameState';
 import type { ModuleId } from '@/types/robotics';
 
 const OverviewModule = lazy(() =>
@@ -75,6 +77,7 @@ function renderActiveModule(activeModule: ModuleId) {
 export function WorkstationApp() {
   const activeModule = useUiStore((s) => s.activeModule);
   const setActiveModule = useUiStore((s) => s.setActiveModule);
+  const showcaseActive = useUiStore((s) => s.showcaseActive);
   const reducedMotion = useUiStore((s) => s.reducedMotion);
   const setReducedMotion = useUiStore((s) => s.setReducedMotion);
   const initProjects = useProjectStore((s) => s.initProjects);
@@ -93,13 +96,28 @@ export function WorkstationApp() {
     const unsubStatus = backendBridge.subscribeStatus((status, detail) => {
       useSimulationStore.getState().setBackendStatus(status, detail);
       if (status === 'connected') {
+        liveFrameState.backendState.active = true;
         useSimulationStore.getState().setClipPlaying(false);
+        backendBridge.sendControlTargets(useRobotStore.getState().targetAngles);
         useTelemetryStore.getState().logEvent('success', 'BACKEND', `Connected to ${detail ?? 'WebSocket sim'}.`);
+      } else {
+        liveFrameState.backendState.active = false;
       }
     });
     const unsubState = backendBridge.subscribeState((msg) => {
-      if (msg.angles) {
-        useRobotStore.getState().setPose(msg.angles);
+      liveFrameState.backendState = {
+        active: true,
+        engine: msg.engine,
+        simTime: msg.simTime,
+        physicsHz: msg.physicsHz,
+        angles: msg.angles,
+        velocities: msg.velocities ?? {},
+        torques: msg.torques ?? {},
+        footContacts: msg.footContacts,
+      };
+      liveFrameState.physicsHz = msg.physicsHz;
+      if (useSimulationStore.getState().backendEngine !== 'mujoco_ws' && msg.engine) {
+        useSimulationStore.getState().setBackendEngine('mujoco_ws');
       }
     });
     const unsubTargetStream = useRobotStore.subscribe((state, prev) => {
@@ -158,35 +176,39 @@ export function WorkstationApp() {
         reducedMotion ? 'reduce-motion' : ''
       }`}
     >
-      <TopBar />
+      {!showcaseActive && <TopBar />}
+      <ShowcaseController />
 
       {/* Mobile / Tablet Compact Module Strip (< lg) */}
-      <div className="flex lg:hidden items-center gap-1 overflow-x-auto border-b border-[#292F36] bg-[#111418] px-2 py-1.5 shrink-0">
-        {WORKSTATION_MODULES.map((m) => {
-          const active = activeModule === m.id;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setActiveModule(m.id)}
-              className={`shrink-0 rounded px-2.5 py-1 text-[11px] ${
-                active
-                  ? 'bg-[#76E34D] text-[#090B0D] font-semibold'
-                  : 'bg-[#171B20] text-[#929BA5]'
-              }`}
-            >
-              {m.shortLabel}
-            </button>
-          );
-        })}
-      </div>
+      {!showcaseActive && (
+        <div className="flex lg:hidden items-center gap-1 overflow-x-auto border-b border-[#292F36] bg-[#111418] px-2 py-1.5 shrink-0">
+          {WORKSTATION_MODULES.map((m) => {
+            const active = activeModule === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setActiveModule(m.id)}
+                className={`shrink-0 rounded px-2.5 py-1 text-[11px] ${
+                  active
+                    ? 'bg-[#76E34D] text-[#090B0D] font-semibold'
+                    : 'bg-[#171B20] text-[#929BA5]'
+                }`}
+              >
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Main Workspace Area */}
       <div className="flex flex-1 flex-col lg:flex-row min-h-0 overflow-hidden">
-        <LeftSidebar />
+        {!showcaseActive && <LeftSidebar />}
 
         {/* Desktop Active Module Panel */}
-        {isDesktop &&
+        {!showcaseActive &&
+          isDesktop &&
           (modulePanelOpen ? (
             <section
               aria-label="Active Module Workbench"
@@ -237,13 +259,13 @@ export function WorkstationApp() {
           <div className="relative flex-1 min-h-[240px]">
             <RobotViewport />
           </div>
-          <BottomDock />
+          {!showcaseActive && <BottomDock />}
         </main>
 
-        <RightInspector />
+        {!showcaseActive && <RightInspector />}
 
         {/* Mobile / Tablet Bottom Control Drawer (< lg) */}
-        {!isDesktop && (
+        {!showcaseActive && !isDesktop && (
           <section
             aria-label="Mobile Controls"
             className="flex h-[44%] shrink-0 flex-col border-t border-[#292F36] bg-[#111418] overflow-hidden"

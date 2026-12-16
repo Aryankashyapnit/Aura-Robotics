@@ -77,6 +77,15 @@ export type SimulationMode = 'kinematic' | 'dynamic';
 
 export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
 
+export interface GpuCapabilitiesInfo {
+  renderer: string;
+  vendor: string;
+  maxTextureSize: number;
+  maxSamples: number;
+  hardwareTier: 'software' | 'integrated' | 'dedicated';
+  recommendedPreset: QualityPreset;
+}
+
 export type ModuleId =
   | 'overview'
   | 'studio'
@@ -96,6 +105,7 @@ export interface PosePreset {
   name: string;
   description: string;
   angles: PoseMap;
+  rootPosition?: [number, number, number];
 }
 
 export interface Keyframe {
@@ -103,6 +113,7 @@ export interface Keyframe {
   time: number; // seconds
   angles: PoseMap;
   easing: 'linear' | 'smooth';
+  rootPosition?: [number, number, number];
 }
 
 export interface MotionClip {
@@ -115,7 +126,15 @@ export interface MotionClip {
   keyframes: Keyframe[];
 }
 
-export type PlaygroundObjectType = 'cube' | 'sphere' | 'ramp' | 'platform' | 'obstacle' | 'table';
+export type PlaygroundObjectType =
+  | 'cube'
+  | 'sphere'
+  | 'ramp'
+  | 'platform'
+  | 'obstacle'
+  | 'table'
+  | 'chair'
+  | 'container';
 
 export interface PlaygroundObject {
   id: string;
@@ -210,7 +229,7 @@ export interface AuraProjectData {
   name: string;
   updatedAt: string;
   createdAt: string;
-  robotId: 'aura-mk01';
+  robotId: 'aura-mk01' | 'aura-mk02';
   jointAngles: PoseMap;
   motorStrengths?: Record<string, number>;
   jointDampings?: Record<string, number>;

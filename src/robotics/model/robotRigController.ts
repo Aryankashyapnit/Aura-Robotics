@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { JOINT_DEFINITIONS, clampJointAngle } from '@/robotics/joints/jointConfig';
 import { COMPONENT_MAP, COMPONENT_SPECS } from '@/robotics/model/robotSpec';
-import { computeForwardKinematics, computeStabilityState } from '@/robotics/kinematics/kinematics';
+import {
+  computeForwardKinematics,
+  computeStabilityState,
+  solveGroundedRootPose,
+} from '@/robotics/kinematics/kinematics';
 import { evaluateMotionClip } from '@/robotics/motion/motionPresets';
 import { computeSimulatedGroundTruthDetections } from '@/robotics/sensors/visionPerception';
+import { getAuraProceduralPbrMaps } from '@/robotics/model/pbrTextures';
 import {
   dynamicLinkMatrices,
   emitVisionFrame,
@@ -21,6 +26,7 @@ export class RobotRigController {
   private readonly linkNodes: Record<string, THREE.Object3D> = {};
   private readonly partNodes: Record<string, THREE.Object3D> = {};
   private readonly partChildMeshes: Record<string, THREE.Mesh[]> = {};
+  private readonly colliderMeshes: THREE.Mesh[] = [];
   private readonly originalPartPos: Record<string, THREE.Vector3> = {};
   private readonly originalLinkTrans: Record<
     string,
@@ -34,6 +40,7 @@ export class RobotRigController {
   private readonly skeletonDots: THREE.Mesh[] = [];
   private readonly skeletonGeo: THREE.SphereGeometry;
   private readonly skeletonMat: THREE.MeshBasicMaterial;
+  private readonly targetRootPos = new THREE.Vector3();
   private headCamera: THREE.PerspectiveCamera | null = null;
 
   private visionTarget: THREE.WebGLRenderTarget | null = null;
@@ -93,6 +100,20 @@ export class RobotRigController {
 
       if ((obj as THREE.Mesh).isMesh && !obj.name.startsWith('skel_dot_')) {
         const mesh = obj as THREE.Mesh;
+        if (mesh.name.startsWith('col_link_') || mesh.parent?.name.startsWith('col_link_')) {
+          const proxyMat = new THREE.MeshBasicMaterial({
+            color: '#76E34D',
+            wireframe: true,
+            transparent: true,
+            opacity: 0.45,
+          });
+          mesh.material = proxyMat;
+          mesh.visible = false;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          this.colliderMeshes.push(mesh);
+          return;
+        }
         const ownerName = this.findOwningPartName(mesh);
         if (ownerName) {
           if (!this.partChildMeshes[ownerName]) {
@@ -100,10 +121,40 @@ export class RobotRigController {
           }
           this.partChildMeshes[ownerName]!.push(mesh);
 
+          const pbr = getAuraProceduralPbrMaps();
+          const tuneMaterial = (cm: THREE.MeshStandardMaterial) => {
+            if (pbr) {
+              if (cm.name.includes('TitaniumWhite') || cm.name.includes('PearlTrim')) {
+                cm.roughnessMap = pbr.ceramicRoughness;
+                cm.bumpMap = pbr.ceramicBump;
+                cm.bumpScale = 0.0012;
+                cm.envMapIntensity = 1.18;
+              } else if (cm.name.includes('SlateArmor')) {
+                cm.roughnessMap = pbr.ceramicRoughness;
+                cm.envMapIntensity = 1.05;
+              } else if (
+                cm.name.includes('InternalAlloy') ||
+                cm.name.includes('GraphiteJoint') ||
+                cm.name.includes('FastenerChrome')
+              ) {
+                cm.roughnessMap = pbr.brushedMetalRoughness;
+                cm.bumpMap = pbr.brushedMetalBump;
+                cm.bumpScale = 0.0015;
+                cm.envMapIntensity = 1.3;
+              } else if (cm.name.includes('CarbonGrip') || cm.name.includes('Cable')) {
+                cm.roughnessMap = pbr.carbonTwillRoughness;
+                cm.bumpMap = pbr.carbonTwillBump;
+                cm.bumpScale = 0.0022;
+              }
+            }
+            cm.needsUpdate = true;
+          };
+
           const rawMat = mesh.material;
           if (Array.isArray(rawMat)) {
             mesh.material = rawMat.map((m) => {
               const cm = (m as THREE.MeshStandardMaterial).clone();
+              tuneMaterial(cm);
               this.clonedMaterials.push({
                 partName: ownerName,
                 mat: cm,
@@ -113,6 +164,7 @@ export class RobotRigController {
             });
           } else if (rawMat) {
             const cm = (rawMat as THREE.MeshStandardMaterial).clone();
+            tuneMaterial(cm);
             mesh.material = cm;
             this.clonedMaterials.push({
               partName: ownerName,
@@ -139,15 +191,30 @@ export class RobotRigController {
   }
 
   applyQuality(quality: QualityPreset): void {
-    const cast = quality !== 'low';
-    for (const meshes of Object.values(this.partChildMeshes)) {
+    const allowRobotShadows = quality !== 'low';
+    for (const [partName, meshes] of Object.entries(this.partChildMeshes)) {
+      const lower = partName.toLowerCase();
+      const isDetailPart =
+        lower.includes('fastener') ||
+        lower.includes('wiring') ||
+        lower.includes('led') ||
+        lower.includes('bearing') ||
+        lower.includes('camera');
+      const cast = allowRobotShadows && (!isDetailPart || quality === 'ultra');
       for (const mesh of meshes) {
         mesh.castShadow = cast;
       }
     }
   }
 
+  setShowColliders(visible: boolean): void {
+    for (const mesh of this.colliderMeshes) {
+      mesh.visible = visible;
+    }
+  }
+
   restoreKinematicLinkTransforms(): void {
+    this.rootGroup.position.set(0, 0, 0);
     for (const [linkId, linkObj] of Object.entries(this.linkNodes)) {
       const orig = this.originalLinkTrans[linkId];
       if (!orig) continue;
@@ -158,7 +225,7 @@ export class RobotRigController {
     }
   }
 
-  snapKinematicPose(pose: PoseMap): void {
+  snapKinematicPose(pose: PoseMap, playgroundObjects: PlaygroundObject[] = []): void {
     for (const jDef of JOINT_DEFINITIONS) {
       const val = clampJointAngle(jDef.id, pose[jDef.id] ?? jDef.defaultAngle);
       liveFrameState.measuredAngles[jDef.id] = val;
@@ -168,10 +235,19 @@ export class RobotRigController {
         node.rotation[jDef.axis] = val;
       }
     }
+    const grounded = solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects);
+    this.rootGroup.position.set(...grounded.rootPosition);
+    liveFrameState.rootPosition = [...grounded.rootPosition];
+    liveFrameState.seatedOnBench = grounded.seatedOnBench;
+    liveFrameState.unsupportedSit = grounded.unsupportedSit;
+
     this.rootGroup.updateMatrixWorld(true);
-    const fk = computeForwardKinematics(liveFrameState.measuredAngles);
+    const fk = computeForwardKinematics(liveFrameState.measuredAngles, grounded.rootPosition);
     liveFrameState.endEffectors = fk.endEffectors;
-    liveFrameState.stability = computeStabilityState(liveFrameState.measuredAngles);
+    liveFrameState.stability = computeStabilityState(
+      liveFrameState.measuredAngles,
+      grounded.rootPosition,
+    );
   }
 
   applyRenderMode(renderMode: RenderMode, selectedComponentId: string | null): void {
@@ -198,6 +274,10 @@ export class RobotRigController {
       if (renderMode === 'xray' && isArmorPanel) {
         mat.transparent = true;
         mat.opacity = 0.2;
+        mat.depthWrite = false;
+      } else if (mat.name.includes('VisorGlass') && renderMode === 'solid') {
+        mat.transparent = true;
+        mat.opacity = 0.72;
         mat.depthWrite = false;
       } else {
         mat.transparent = false;
@@ -238,21 +318,33 @@ export class RobotRigController {
     this.rootGroup.updateMatrixWorld(true);
 
     if (explodedFactor > 0.02) {
-      const positions: number[] = [];
       const a = new THREE.Vector3();
       const b = new THREE.Vector3();
+      const expectedFloats = COMPONENT_SPECS.length * 6;
+      let posAttr = this.explosionLines.geometry.getAttribute('position') as
+        | THREE.BufferAttribute
+        | undefined;
+      if (!posAttr || posAttr.array.length !== expectedFloats) {
+        posAttr = new THREE.Float32BufferAttribute(new Float32Array(expectedFloats), 3);
+        this.explosionLines.geometry.setAttribute('position', posAttr);
+      }
+      const arr = posAttr.array as Float32Array;
+      let offset = 0;
       for (const spec of COMPONENT_SPECS) {
         const linkObj = this.linkNodes[spec.linkId];
         const partObj = this.partNodes[spec.id];
         if (!linkObj || !partObj) continue;
         linkObj.getWorldPosition(a);
         partObj.getWorldPosition(b);
-        positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        arr[offset++] = a.x;
+        arr[offset++] = a.y;
+        arr[offset++] = a.z;
+        arr[offset++] = b.x;
+        arr[offset++] = b.y;
+        arr[offset++] = b.z;
       }
-      this.explosionLines.geometry.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(positions, 3),
-      );
+      this.explosionLines.geometry.setDrawRange(0, offset / 3);
+      posAttr.needsUpdate = true;
       this.explosionLines.geometry.computeBoundingSphere();
       this.explosionLines.visible = true;
     } else {
@@ -279,11 +371,44 @@ export class RobotRigController {
       emergencyStopped?: boolean;
       motorStrengths?: Record<string, number>;
       jointDampings?: Record<string, number>;
+      playgroundObjects?: PlaygroundObject[];
     },
   ): void {
     const emergencyStopped = options?.emergencyStopped ?? false;
     const motorStrengths = options?.motorStrengths;
     const jointDampings = options?.jointDampings;
+    const playgroundObjects = options?.playgroundObjects ?? [];
+
+    if (liveFrameState.backendState.active) {
+      // Optional Python / MuJoCo backend owns joint stepping when connected
+      for (const jDef of JOINT_DEFINITIONS) {
+        const val = clampJointAngle(
+          jDef.id,
+          liveFrameState.backendState.angles[jDef.id] ?? jDef.defaultAngle,
+        );
+        liveFrameState.measuredAngles[jDef.id] = val;
+        liveFrameState.jointVelocities[jDef.id] =
+          liveFrameState.backendState.velocities[jDef.id] ?? 0;
+        const node = this.jointNodes[jDef.id];
+        if (node) {
+          node.rotation[jDef.axis] = val;
+        }
+      }
+      const grounded = solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects);
+      this.rootGroup.position.set(...grounded.rootPosition);
+      liveFrameState.rootPosition = [...grounded.rootPosition];
+      this.rootGroup.updateMatrixWorld(true);
+      const fk = computeForwardKinematics(liveFrameState.measuredAngles, grounded.rootPosition);
+      liveFrameState.endEffectors = fk.endEffectors;
+      liveFrameState.stability = computeStabilityState(
+        liveFrameState.measuredAngles,
+        grounded.rootPosition,
+        [0, 0, 0, 1],
+        liveFrameState.backendState.footContacts,
+      );
+      this.updateLabelAnchor(selectedComponentId);
+      return;
+    }
 
     if (simulationMode === 'kinematic') {
       if (emergencyStopped) {
@@ -327,12 +452,50 @@ export class RobotRigController {
             node.rotation[jDef.axis] = nextVal;
           }
         }
+
+        // Ground-pinned root offset: lock Y directly to joint-smoothed sole height so soles stay at Y=0 during Squat,
+        // while smoothly lerping X/Z and seated bench alignment.
+        const grounded = solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects);
+        this.targetRootPos.set(...grounded.rootPosition);
+        const rootAlpha = 1 - Math.exp(-14 * safeDt);
+        if (grounded.seatedOnBench) {
+          this.rootGroup.position.lerp(this.targetRootPos, rootAlpha);
+        } else {
+          this.rootGroup.position.x = THREE.MathUtils.lerp(
+            this.rootGroup.position.x,
+            this.targetRootPos.x,
+            rootAlpha,
+          );
+          this.rootGroup.position.z = THREE.MathUtils.lerp(
+            this.rootGroup.position.z,
+            this.targetRootPos.z,
+            rootAlpha,
+          );
+          this.rootGroup.position.y = this.targetRootPos.y;
+        }
+        liveFrameState.seatedOnBench = grounded.seatedOnBench;
+        liveFrameState.unsupportedSit = grounded.unsupportedSit;
       }
 
-      const fk = computeForwardKinematics(liveFrameState.measuredAngles);
+      const rootArr: [number, number, number] = [
+        this.rootGroup.position.x,
+        this.rootGroup.position.y,
+        this.rootGroup.position.z,
+      ];
+      liveFrameState.rootPosition = rootArr;
+      this.rootGroup.updateMatrixWorld(true);
+      const fk = computeForwardKinematics(liveFrameState.measuredAngles, rootArr);
       liveFrameState.endEffectors = fk.endEffectors;
-      liveFrameState.stability = computeStabilityState(liveFrameState.measuredAngles);
+      liveFrameState.stability = computeStabilityState(liveFrameState.measuredAngles, rootArr);
+      liveFrameState.kineticEnergyJ = 0;
+      liveFrameState.potentialEnergyJ = 0;
+      liveFrameState.dynamicFallDetected = false;
     } else {
+      // Dynamic physics owns link world matrices directly without artificial root offset
+      this.rootGroup.position.set(0, 0, 0);
+      liveFrameState.rootPosition = [0, 0, 0];
+      liveFrameState.seatedOnBench = false;
+      liveFrameState.unsupportedSit = false;
       // Clear residual kinematic joint pivot rotations so dynamic link matrices apply cleanly in world space
       for (const jDef of JOINT_DEFINITIONS) {
         const jNode = this.jointNodes[jDef.id];
@@ -539,6 +702,26 @@ export class RobotRigController {
     const pixels = new Uint8Array(width * height * 4);
     gl.readRenderTargetPixels(this.visionTarget, 0, 0, width, height, pixels);
 
+    if (mode === 'depth') {
+      // Sample central depth pixel (linearized perspective depth map -> approximate distance in meters)
+      const cx = Math.floor(width / 2);
+      const cy = Math.floor(height / 2);
+      const cOff = (cy * width + cx) * 4;
+      const grayNorm = (pixels[cOff] ?? 0) / 255;
+      // Three.js BasicDepthPacking in MeshDepthMaterial renders 1.0 (near=0.16) to 0.0 (far=6.5)
+      if (grayNorm > 0.005) {
+        const zNdc = 1 - grayNorm;
+        const near = headCam.near;
+        const far = headCam.far;
+        const zEye = (2 * near * far) / (far + near - (2 * zNdc - 1) * (far - near));
+        liveFrameState.centerDepthMeters = Math.max(near, Math.min(far, zEye));
+      } else {
+        liveFrameState.centerDepthMeters = null;
+      }
+    } else {
+      liveFrameState.centerDepthMeters = null;
+    }
+
     const ctx = outCanvas.getContext('2d');
     if (ctx) {
       const img = ctx.createImageData(width, height);
@@ -567,6 +750,9 @@ export class RobotRigController {
     }
     this.explosionLines.geometry.dispose();
     (this.explosionLines.material as THREE.Material).dispose();
+    for (const cMesh of this.colliderMeshes) {
+      (cMesh.material as THREE.Material).dispose();
+    }
     this.visionTarget?.dispose();
     this.depthMat?.dispose();
   }

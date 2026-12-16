@@ -15,6 +15,8 @@ const SPAWN_TYPES: { type: PlaygroundObjectType; label: string }[] = [
   { type: 'platform', label: '+ Platform' },
   { type: 'obstacle', label: '+ Obstacle' },
   { type: 'table', label: '+ Table' },
+  { type: 'chair', label: '+ Bench' },
+  { type: 'container', label: '+ Bin' },
 ];
 
 export function PhysicsLabModule() {
@@ -123,8 +125,8 @@ export function PhysicsLabModule() {
 
         <p className="text-[10px] text-[#929BA5]">
           {simulationMode === 'dynamic'
-            ? 'Rapier 3D rigid bodies + motorized revolute joints + upright ankle/hip attitude stabilization active. Autonomous bipedal walking is NOT enabled.'
-            : 'Kinematic mode drives pose editing and animations while hand colliders interact with dynamic scene objects.'}
+            ? 'Rapier 3D fixed 1/60s rigid bodies & 14 primary hinge motors active (21 auxiliary DOFs require MuJoCo backend). Autonomous walking is NOT enabled.'
+            : 'Kinematic mode drives fixed 1/60s hand colliders & grounded leg poses while physics objects remain interactive.'}
         </p>
       </div>
 
@@ -206,6 +208,19 @@ export function PhysicsLabModule() {
           label="Foot Contacts"
           value={`L: ${st.leftFootContact ? 'CONTACT' : 'AIR'} | R: ${st.rightFootContact ? 'CONTACT' : 'AIR'}`}
         />
+        {simulationMode === 'dynamic' && (
+          <>
+            <StatRow
+              label="Mech. Energy (KE / PE)"
+              value={`${liveFrameState.kineticEnergyJ.toFixed(1)} J / ${liveFrameState.potentialEnergyJ.toFixed(0)} J`}
+            />
+            <StatRow
+              label="Fall Monitor"
+              value={liveFrameState.dynamicFallDetected ? 'FALL DETECTED' : 'UPRIGHT / NOMINAL'}
+              accent={liveFrameState.dynamicFallDetected ? 'red' : 'green'}
+            />
+          </>
+        )}
         <p className="mt-1 rounded bg-[#090B0D] p-1.5 text-[10px] text-[#929BA5]">
           Static COM projection inside the support polygon is a simplified static stability indicator,
           not equivalent to full dynamic bipedal balance.

@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Send, ShieldX } from 'lucide-react';
-import { planMissionCommand, type CommandExecutionReport } from '@/robotics/mission/commandPipeline';
-import { getLivePlaygroundObjects } from '@/robotics/model/liveFrameState';
-import { useRobotStore } from '@/stores/useRobotStore';
-import { useSimulationStore } from '@/stores/useSimulationStore';
+import { AlertTriangle, CheckCircle2, OctagonAlert, RotateCcw, Send, ShieldX } from 'lucide-react';
+import { useMissionExecutorStore } from '@/robotics/mission/missionExecutor';
+import { validateStructuredLlmAction } from '@/robotics/mission/commandPipeline';
+import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
-import { ActionButton, SectionHeader } from '@/components/ui/EngineeringControls';
+import { ActionButton, SectionHeader, StatRow } from '@/components/ui/EngineeringControls';
 
 const QUICK_COMMANDS = [
+  'Pick up the red cube and place it in the container',
+  'Look at the red cube',
   'Raise your right hand',
   'Look left',
   'Wave',
+  'Squat',
+  'Sit on the bench',
   'Stand upright',
   'Reach toward the red cube',
   'Return to neutral position',
@@ -20,69 +23,41 @@ const QUICK_COMMANDS = [
 
 export function MissionControlModule() {
   const [input, setInput] = useState('');
-  const [history, setHistory] = useState<CommandExecutionReport[]>([]);
+  const [llmSchemaInput, setLlmSchemaInput] = useState('');
+  const [schemaValidationMsg, setSchemaValidationMsg] = useState<string | null>(null);
 
-  const executeCommand = (cmdText: string) => {
+  const taskState = useMissionExecutorStore((s) => s.taskState);
+  const currentAction = useMissionExecutorStore((s) => s.currentAction);
+  const progressPct = useMissionExecutorStore((s) => s.progressPct);
+  const failureReason = useMissionExecutorStore((s) => s.failureReason);
+  const queue = useMissionExecutorStore((s) => s.queue);
+  const history = useMissionExecutorStore((s) => s.history);
+  const lastCommand = useMissionExecutorStore((s) => s.lastCommand);
+
+  const submitCommand = useMissionExecutorStore((s) => s.submitCommand);
+  const retryLastCommand = useMissionExecutorStore((s) => s.retryLastCommand);
+  const stopMissionQueue = useMissionExecutorStore((s) => s.stopMissionQueue);
+  const manip = useManipulationStore();
+
+  const handleSubmit = (cmdText: string) => {
     const trimmed = cmdText.trim();
     if (!trimmed) return;
-
-    const robotState = useRobotStore.getState();
-    const simState = useSimulationStore.getState();
-
-    const report = planMissionCommand(
-      trimmed,
-      robotState.targetAngles,
-      getLivePlaygroundObjects(simState.playgroundObjects),
-    );
-
-    if (report.status === 'executed' && report.plan) {
-      if (report.plan.kind === 'stop') {
-        simState.emergencyStop();
-        useTelemetryStore.getState().logEvent('warn', 'MISSION', report.message);
-      } else if (report.plan.kind === 'reset') {
-        simState.resetSimulation();
-        robotState.resetToNeutral();
-        useTelemetryStore.getState().logEvent('info', 'MISSION', report.message);
-      } else if (report.plan.kind === 'apply_pose' && report.plan.targetPose) {
-        if (simState.emergencyStopped) simState.clearEmergencyStop();
-        simState.setClipPlaying(false);
-        robotState.setPose(report.plan.targetPose);
-        if (report.plan.targetCoordinates) {
-          robotState.setIkConfig({
-            target: report.plan.targetCoordinates,
-            lastErrorMeters: report.plan.ikErrorMeters ?? 0,
-            converged: (report.plan.ikErrorMeters ?? 0) <= 0.02,
-          });
-        }
-        useTelemetryStore.getState().logEvent('success', 'MISSION', report.message);
-      } else if (report.plan.kind === 'play_clip' && report.plan.clipId) {
-        if (simState.emergencyStopped) simState.clearEmergencyStop();
-        if (simState.simulationMode !== 'kinematic') simState.setSimulationMode('kinematic');
-        simState.setActiveClip(report.plan.clipId);
-        simState.setPlaybackTime(0);
-        simState.setClipPlaying(true);
-        useTelemetryStore.getState().logEvent('success', 'MISSION', report.message);
-      }
-    } else {
-      useTelemetryStore.getState().logEvent('warn', 'MISSION', report.message);
-    }
-
-    setHistory((prev) => [report, ...prev].slice(0, 20));
+    submitCommand(trimmed);
     setInput('');
   };
 
   return (
     <div className="space-y-3">
       <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
-        <SectionHeader title="Validated Command Pipeline" />
+        <SectionHeader title="Autonomous Mission Control" />
         <div className="rounded bg-[#090B0D] px-2 py-1.5 font-mono text-[10px] text-[#929BA5]">
-          Command → Intent Parser → Task Validator → Motion Planner → Robot Controller
+          Command → Intent → Perception → Planning → State Machine → Verification
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            executeCommand(input);
+            handleSubmit(input);
           }}
           className="flex gap-1.5"
         >
@@ -90,7 +65,7 @@ export function MissionControlModule() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Enter robot command..."
+            placeholder="e.g. Pick up the red cube and place it in the container"
             aria-label="Natural language robot command"
             data-testid="mission-command-input"
             className="flex-1 min-w-0 rounded border border-[#292F36] bg-[#090B0D] px-2.5 py-1.5 text-xs text-[#F2F4F5]"
@@ -101,13 +76,13 @@ export function MissionControlModule() {
         </form>
 
         <div className="space-y-1">
-          <div className="font-mono text-[10px] text-[#929BA5]">SUPPORTED QUICK COMMANDS</div>
+          <div className="font-mono text-[10px] text-[#929BA5]">SUPPORTED MISSION COMMANDS</div>
           <div className="flex flex-wrap gap-1">
             {QUICK_COMMANDS.map((cmd) => (
               <button
                 key={cmd}
                 type="button"
-                onClick={() => executeCommand(cmd)}
+                onClick={() => handleSubmit(cmd)}
                 className="rounded border border-[#292F36] bg-[#111418] px-2 py-1 text-[10px] text-[#F2F4F5] hover:border-[#76E34D]/60"
               >
                 {cmd}
@@ -117,15 +92,97 @@ export function MissionControlModule() {
         </div>
       </div>
 
+      {/* Autonomous Task State Machine & Queue */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
+        <SectionHeader
+          title="Task State Machine & Queue"
+          right={
+            <span
+              className={`font-mono text-[10px] font-semibold ${
+                taskState === 'SUCCEEDED'
+                  ? 'text-[#76E34D]'
+                  : taskState === 'FAILED' || taskState === 'STOPPED'
+                    ? 'text-[#EF5350]'
+                    : 'text-[#F5B942]'
+              }`}
+            >
+              {taskState}
+            </span>
+          }
+        />
+
+        <div className="h-1.5 w-full overflow-hidden rounded bg-[#090B0D]">
+          <div
+            className={`h-full transition-[width] duration-150 ${
+              taskState === 'FAILED' || taskState === 'STOPPED' ? 'bg-[#EF5350]' : 'bg-[#76E34D]'
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        <StatRow label="Current Action" value={currentAction} />
+        {manip.phase !== 'idle' && (
+          <StatRow label="Manipulation Phase" value={`${manip.phase.toUpperCase()} (${manip.progressPct}%)`} />
+        )}
+        {failureReason && (
+          <div className="rounded border border-[#EF5350]/60 bg-[#EF5350]/10 p-1.5 text-[10px] text-[#EF5350]">
+            {failureReason}
+          </div>
+        )}
+
+        <div className="flex gap-1.5">
+          <ActionButton
+            className="flex-1"
+            disabled={!lastCommand}
+            onClick={retryLastCommand}
+            data-testid="mission-retry-btn"
+          >
+            <RotateCcw className="h-3 w-3" /> Retry
+          </ActionButton>
+          <ActionButton
+            variant="danger"
+            className="flex-1"
+            onClick={stopMissionQueue}
+            data-testid="mission-stop-btn"
+          >
+            <OctagonAlert className="h-3 w-3" /> Stop Immediately
+          </ActionButton>
+        </div>
+
+        {queue.length > 0 && (
+          <div className="max-h-28 overflow-y-auto space-y-1 border-t border-[#292F36] pt-1.5">
+            {queue.map((q) => (
+              <div
+                key={q.id}
+                className="flex items-center justify-between rounded border border-[#292F36]/60 bg-[#111418] px-2 py-1 text-[10px]"
+              >
+                <span className="truncate text-[#F2F4F5]">{q.plan.label}</span>
+                <span
+                  className={`font-mono uppercase ${
+                    q.status === 'succeeded'
+                      ? 'text-[#76E34D]'
+                      : q.status === 'failed'
+                        ? 'text-[#EF5350]'
+                        : 'text-[#F5B942]'
+                  }`}
+                >
+                  {q.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Execution Pipeline Trace */}
       <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
         <SectionHeader title={`Execution Log (${history.length})`} />
         {history.length === 0 ? (
           <div className="text-[11px] text-[#929BA5]">
-            Issue a command above to inspect intent parsing, limit validation, and execution results.
+            Issue a command above to inspect intent parsing, scene validation, and task completion.
           </div>
         ) : (
-          <div className="max-h-80 overflow-y-auto space-y-2">
+          <div className="max-h-56 overflow-y-auto space-y-2">
             {history.map((item, idx) => (
               <div
                 key={`${item.intent.rawCommand}_${idx}`}
@@ -162,9 +219,41 @@ export function MissionControlModule() {
         )}
       </div>
 
-      <div className="rounded border border-[#292F36] bg-[#171B20] p-2 text-[10px] text-[#929BA5]">
-        Uses deterministic local rule parsing & strict bounds checking. No LLM API keys are embedded
-        in frontend code; optional backend LLM adapters must return validated structured actions only.
+      {/* Schema-Guarded LLM Action Adapter Test */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-1.5">
+        <SectionHeader title="Structured LLM Action Validator" />
+        <div className="flex gap-1">
+          <input
+            type="text"
+            value={llmSchemaInput}
+            onChange={(e) => setLlmSchemaInput(e.target.value)}
+            placeholder='{"kind":"play_clip","label":"Wave","clipId":"clip_wave"}'
+            className="flex-1 min-w-0 rounded border border-[#292F36] bg-[#090B0D] px-2 py-1 font-mono text-[10px] text-[#F2F4F5]"
+          />
+          <ActionButton
+            onClick={() => {
+              try {
+                const parsed = JSON.parse(llmSchemaInput);
+                const res = validateStructuredLlmAction(parsed);
+                if (!res.ok) {
+                  setSchemaValidationMsg(`Rejected: ${res.error}`);
+                } else {
+                  setSchemaValidationMsg(`Validated structured action: ${res.action.label}`);
+                  useTelemetryStore.getState().logEvent('success', 'MISSION', `Validated LLM JSON: ${res.action.label}`);
+                }
+              } catch {
+                setSchemaValidationMsg('Invalid JSON payload.');
+              }
+            }}
+          >
+            Validate
+          </ActionButton>
+        </div>
+        {schemaValidationMsg && <div className="text-[10px] text-[#929BA5]">{schemaValidationMsg}</div>}
+        <p className="text-[10px] text-[#929BA5]">
+          Deterministic rule parser runs locally; optional external LLM adapters must output Zod-validated
+          structured robot actions only (never executable code or frontend API keys).
+        </p>
       </div>
     </div>
   );

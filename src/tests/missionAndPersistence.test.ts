@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createNeutralPose } from '@/robotics/joints/jointConfig';
-import { planMissionCommand } from '@/robotics/mission/commandPipeline';
+import { createNeutralPose, deg } from '@/robotics/joints/jointConfig';
+import {
+  planMissionCommand,
+  splitMissionCommands,
+  validateStructuredLlmAction,
+} from '@/robotics/mission/commandPipeline';
+import {
+  solveArmInverseKinematics,
+  solveGroundedRootPose,
+} from '@/robotics/kinematics/kinematics';
+import {
+  validateGraspProximity,
+  validateWaypointCollisionFree,
+  verifyObjectInContainer,
+} from '@/robotics/manipulation/manipulationController';
 import { computeSimulatedGroundTruthDetections } from '@/robotics/sensors/visionPerception';
 import {
   createDefaultPlaygroundObjects,
@@ -116,5 +129,92 @@ describe('Mission Control, Vision Projection, Project Schema & Telemetry CSV', (
     const cube = resolved.find((o) => o.id === 'obj_red_cube');
     expect(cube?.position).toEqual([-0.35, 0.05, 0.65]);
     delete liveObjectPositions['obj_red_cube'];
+  });
+
+  it('plans pick-and-place, look_object, grounded sit/squat, and enforces structured LLM schema', () => {
+    const pose = createNeutralPose();
+    const objs = createDefaultPlaygroundObjects();
+
+    const pickPlan = planMissionCommand(
+      'Pick up the red cube and place it in the container',
+      pose,
+      objs,
+    );
+    expect(pickPlan.status).toBe('executed');
+    expect(pickPlan.plan?.kind).toBe('pick_and_place');
+    expect(pickPlan.plan?.targetObjectId).toBe('obj_red_cube');
+    expect(pickPlan.plan?.destinationContainerId).toBe('obj_target_bin');
+
+    const lookObj = planMissionCommand('Look at the red cube', pose, objs);
+    expect(lookObj.status).toBe('executed');
+    expect(lookObj.intent.intent).toBe('look_object');
+
+    const sitOk = planMissionCommand('Sit on the bench', pose, objs);
+    expect(sitOk.status).toBe('executed');
+
+    const sitRejected = planMissionCommand(
+      'Sit on the bench',
+      pose,
+      objs.filter((o) => o.type !== 'chair'),
+    );
+    expect(sitRejected.status).toBe('rejected');
+
+    expect(splitMissionCommands('Look at the red cube; raise your right hand').length).toBe(2);
+    expect(splitMissionCommands('Pick up the red cube and place it in the container').length).toBe(1);
+
+    const bin = objs.find((o) => o.id === 'obj_target_bin')!;
+    expect(verifyObjectInContainer(bin.position, bin).inside).toBe(true);
+    expect(verifyObjectInContainer([-1.2, 0.7, 0.5], bin).inside).toBe(false);
+
+    expect(validateGraspProximity([0, 0.7, 0.5], [0.02, 0.7, 0.5], deg(60), 'right').ok).toBe(true);
+    expect(validateGraspProximity([0.5, 0.7, 0.5], [0.02, 0.7, 0.5], deg(60), 'right').ok).toBe(false);
+
+    const llmOk = validateStructuredLlmAction({ kind: 'play_clip', label: 'Wave', clipId: 'clip_wave' });
+    expect(llmOk.ok).toBe(true);
+    const llmBad = validateStructuredLlmAction({ kind: 'eval_js', code: 'process.exit()' });
+    expect(llmBad.ok).toBe(false);
+  });
+
+  it('converges wrist-aligned arm IK cleanly on default cube grasp and bin drop waypoints', () => {
+    const objs = createDefaultPlaygroundObjects();
+    const cube = objs.find((o) => o.id === 'obj_red_cube')!;
+    const bin = objs.find((o) => o.id === 'obj_target_bin')!;
+    const pose0 = createNeutralPose();
+    const root = solveGroundedRootPose(pose0, objs).rootPosition;
+    const graspPt: [number, number, number] = [cube.position[0], cube.position[1] + 0.03, cube.position[2]];
+    const dropPt: [number, number, number] = [bin.position[0], bin.position[1] + 0.11, bin.position[2]];
+
+    const ignore = new Set([cube.id, bin.id]);
+    expect(validateWaypointCollisionFree(graspPt, objs, ignore).valid).toBe(true);
+    expect(validateWaypointCollisionFree(dropPt, objs, ignore).valid).toBe(true);
+
+    const graspIk = solveArmInverseKinematics({
+      arm: 'right',
+      target: graspPt,
+      initialPose: pose0,
+      rootPosition: root,
+      includeWaist: true,
+      wristAlignDown: true,
+      damping: 0.045,
+      stepSize: 0.8,
+      maxIterations: 80,
+      toleranceMeters: 0.015,
+    });
+    expect(graspIk.errorMeters).toBeLessThan(0.08);
+    expect(validateGraspProximity(graspIk.finalPosition, cube.position, deg(68), 'right').ok).toBe(true);
+
+    const dropIk = solveArmInverseKinematics({
+      arm: 'right',
+      target: dropPt,
+      initialPose: graspIk.pose,
+      rootPosition: root,
+      includeWaist: true,
+      wristAlignDown: true,
+      damping: 0.045,
+      stepSize: 0.8,
+      maxIterations: 80,
+      toleranceMeters: 0.015,
+    });
+    expect(dropIk.errorMeters).toBeLessThan(0.08);
   });
 });

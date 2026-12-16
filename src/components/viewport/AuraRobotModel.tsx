@@ -4,7 +4,10 @@ import { Html, useGLTF } from '@react-three/drei';
 import { JOINT_MAP, estimateJointPdTorqueNm } from '@/robotics/joints/jointConfig';
 import { COMPONENT_MAP } from '@/robotics/model/robotSpec';
 import { RobotRigController } from '@/robotics/model/robotRigController';
-import { liveFrameState } from '@/robotics/model/liveFrameState';
+import { stepManipulationFrame } from '@/robotics/manipulation/manipulationController';
+import { stepMissionQueueFrame } from '@/robotics/mission/missionExecutor';
+import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
+import { clampJointAngle } from '@/robotics/joints/jointConfig';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useUiStore } from '@/stores/useUiStore';
@@ -31,13 +34,15 @@ const LINK_TO_PRIMARY_JOINT: Record<string, string> = {
 };
 
 export function AuraRobotModel() {
-  const gltf = useGLTF('/models/aura-mk01.glb');
+  const gltf = useGLTF('/models/aura-mk02.glb');
   const controller = useMemo(() => new RobotRigController(gltf.scene), [gltf.scene]);
 
   const renderMode = useUiStore((s) => s.renderMode);
   const showLabels = useUiStore((s) => s.showLabels);
+  const showColliders = useUiStore((s) => s.showColliders);
   const quality = useUiStore((s) => s.qualityPreset);
   const activeModule = useUiStore((s) => s.activeModule);
+  const showcaseActive = useUiStore((s) => s.showcaseActive);
   const visionCfg = useUiStore((s) => s.vision);
   const captureFrameTrigger = useUiStore((s) => s.captureFrameTrigger);
 
@@ -49,7 +54,7 @@ export function AuraRobotModel() {
   const telemetryTimerRef = useRef(0);
   const simTimeAccRef = useRef(0);
   const visionTimerRef = useRef(0);
-  const fpsSmoothRef = useRef(60);
+  const fpsSmoothRef = useRef<number | null>(null);
   const physicsWallClockRef = useRef(0);
   const lastRapierStepRef = useRef(liveFrameState.rapierStepCount);
   const clipPlaybackTimeRef = useRef(0);
@@ -70,7 +75,10 @@ export function AuraRobotModel() {
   useEffect(() => {
     if (simulationMode === 'kinematic') {
       controller.restoreKinematicLinkTransforms();
-      controller.snapKinematicPose(useRobotStore.getState().targetAngles);
+      controller.snapKinematicPose(
+        useRobotStore.getState().targetAngles,
+        useSimulationStore.getState().playgroundObjects,
+      );
     }
   }, [controller, simulationMode, physicsResetNonce]);
 
@@ -79,16 +87,20 @@ export function AuraRobotModel() {
   }, [controller, renderMode, selectedComponentId]);
 
   useEffect(() => {
+    controller.setShowColliders(showColliders);
+  }, [controller, showColliders]);
+
+  useEffect(() => {
     controller.applyExplodedView(explodedFactor, selectedComponentId);
   }, [controller, explodedFactor, selectedComponentId]);
 
   useFrame((state, rawDelta) => {
-    const dt = Math.min(rawDelta, 0.05);
-    if (dt > 0) {
-      const instFps = 1 / dt;
-      fpsSmoothRef.current = fpsSmoothRef.current * 0.9 + instFps * 0.1;
-      liveFrameState.fps = fpsSmoothRef.current;
-    }
+    const safeWallDt = Math.max(rawDelta, 1 / 240);
+    const dt = Math.min(rawDelta, 0.25);
+    const instFps = Math.min(240, 1 / safeWallDt);
+    fpsSmoothRef.current =
+      fpsSmoothRef.current === null ? instFps : fpsSmoothRef.current * 0.85 + instFps * 0.15;
+    liveFrameState.fps = fpsSmoothRef.current;
 
     const simState = useSimulationStore.getState();
     const robotState = useRobotStore.getState();
@@ -98,7 +110,7 @@ export function AuraRobotModel() {
         lastResetNonceRef.current !== simState.physicsResetNonce)
     ) {
       controller.restoreKinematicLinkTransforms();
-      controller.snapKinematicPose(robotState.targetAngles);
+      controller.snapKinematicPose(robotState.targetAngles, simState.playgroundObjects);
     }
     lastSimModeRef.current = simState.simulationMode;
     lastResetNonceRef.current = simState.physicsResetNonce;
@@ -170,21 +182,55 @@ export function AuraRobotModel() {
       liveFrameState.physicsHz = 0;
     }
 
+    stepManipulationFrame(dt);
+    stepMissionQueueFrame(dt);
+
+    // Active head camera object tracking when enabled in Vision Lab
+    if (visionCfg.trackingTargetId && simState.simulationMode === 'kinematic' && !simState.isClipPlaying && !simState.emergencyStopped) {
+      const tracked = getLivePlaygroundObjects(simState.playgroundObjects).find(
+        (o) => o.id === visionCfg.trackingTargetId,
+      );
+      if (tracked) {
+        const cam = liveFrameState.endEffectors.headCamera;
+        const dx = tracked.position[0] - cam[0];
+        const dy = tracked.position[1] - cam[1];
+        const dz = Math.max(0.15, tracked.position[2] - cam[2]);
+        const yaw = clampJointAngle('j_neck_yaw', Math.atan2(dx, dz));
+        const pitch = clampJointAngle('j_neck_pitch', -Math.atan2(dy, dz) * 0.65);
+        const curAngles = useRobotStore.getState().targetAngles;
+        if (
+          Math.abs((curAngles['j_neck_yaw'] ?? 0) - yaw) > 0.008 ||
+          Math.abs((curAngles['j_neck_pitch'] ?? 0) - pitch) > 0.008
+        ) {
+          useRobotStore.getState().setPose({ ...curAngles, j_neck_yaw: yaw, j_neck_pitch: pitch });
+        }
+      }
+    }
+
+    const latestRobotState = useRobotStore.getState();
+    if (!simState.isClipPlaying) {
+      activeTargetAngles = latestRobotState.targetAngles;
+    }
+
     controller.stepJoints(
       dt,
       simState.simulationMode,
       activeTargetAngles,
-      robotState.selectedComponentId,
+      latestRobotState.selectedComponentId,
       {
         emergencyStopped: simState.emergencyStopped,
-        motorStrengths: robotState.motorStrengths,
-        jointDampings: robotState.jointDampings,
+        motorStrengths: latestRobotState.motorStrengths,
+        jointDampings: latestRobotState.jointDampings,
+        playgroundObjects: simState.playgroundObjects,
       },
     );
 
     const captureNow = captureFrameTrigger !== lastCaptureNonceRef.current;
     visionTimerRef.current += dt;
-    if (captureNow || (activeModule === 'vision' && visionTimerRef.current >= 0.22)) {
+    if (
+      captureNow ||
+      ((activeModule === 'vision' || showcaseActive) && visionTimerRef.current >= 0.22)
+    ) {
       visionTimerRef.current = 0;
       const url = controller.renderHeadCamera(
         state.gl,
@@ -269,7 +315,7 @@ export function AuraRobotModel() {
 
   return (
     <group
-      name="aura_mk01_viewport_wrapper"
+      name="aura_mk02_viewport_wrapper"
       onClick={(e) => {
         e.stopPropagation();
         let cur: typeof e.object | null = e.object;

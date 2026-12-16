@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  Film,
   Maximize2,
   OctagonAlert,
   Save,
@@ -26,6 +27,7 @@ export function TopBar() {
   const backendStatus = useSimulationStore((s) => s.backendStatus);
 
   const setActiveModule = useUiStore((s) => s.setActiveModule);
+  const setShowcaseActive = useUiStore((s) => s.setShowcaseActive);
   const webgpuAvailable = useUiStore((s) => s.webgpuAvailable);
 
   const latest = useTelemetryStore((s) => s.latest);
@@ -65,7 +67,7 @@ export function TopBar() {
                 AURA ROBOTICS
               </span>
               <span className="rounded border border-[#292F36] bg-[#171B20] px-1.5 py-0.2 font-mono text-[10px] text-[#76E34D]">
-                MK-01
+                MK-02
               </span>
             </div>
           </div>
@@ -133,7 +135,11 @@ export function TopBar() {
 
         <div className="flex items-center gap-2 text-[#929BA5]">
           <Activity className="h-3.5 w-3.5 text-[#76E34D]" />
-          <span>{latest ? `${latest.fps.toFixed(0)} FPS` : '-- FPS'}</span>
+          <span>
+            {latest
+              ? `${latest.fps < 10 ? latest.fps.toFixed(1) : latest.fps.toFixed(0)} FPS`
+              : '-- FPS'}
+          </span>
           <span className="text-[#292F36]">|</span>
           <span>{latest ? `${latest.physicsHz.toFixed(0)} Hz` : '-- Hz'}</span>
           <span className="text-[#292F36]">|</span>
@@ -170,6 +176,17 @@ export function TopBar() {
             <span className="hidden sm:inline">E-STOP</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => setShowcaseActive(true)}
+          data-testid="topbar-showcase-btn"
+          className="hidden sm:inline-flex items-center gap-1 rounded border border-[#76E34D]/50 bg-[#76E34D]/12 px-2.5 py-1 text-[11px] font-medium text-[#76E34D] hover:bg-[#76E34D]/22"
+          title="Launch Fullscreen Cinematic Showcase Mode"
+        >
+          <Film className="h-3.5 w-3.5" />
+          <span>Showcase</span>
+        </button>
 
         <button
           type="button"

@@ -13,15 +13,15 @@ pnpm run dev
 ```
 Open the local Vite dev server URL shown in the terminal (typically `http://localhost:5173`).
 
-## Regenerating the AURA MK-01 GLB (Optional)
-If you modify `scripts/generate_aura_mk01.py`:
+## Regenerating the AURA MK-02 GLB (Optional)
+If you modify `scripts/generate_aura_mk02.py`:
 ```bash
 pnpm run generate:robot
 ```
-This invokes headless Blender to rebuild `public/models/aura-mk01.glb` and update `public/models/asset-manifest.json`.
+This invokes headless Blender to rebuild `public/models/aura-mk02.glb` and update `public/models/asset-manifest.json`. (The legacy MK-01 generator remains available via `scripts/generate_aura_mk01.py`.)
 
 ## Optional Python Simulation Bridge Setup
-The browser application runs fully standalone without Python. To test the optional FastAPI/WebSocket server:
+The browser application runs fully standalone without Python. To run the optional FastAPI/WebSocket server:
 ```bash
 python -m venv .venv
 .venv\Scripts\activate

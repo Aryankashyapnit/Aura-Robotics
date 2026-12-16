@@ -6,8 +6,23 @@ import { computeForwardKinematics, computeStabilityState } from '@/robotics/kine
 // Shared dynamic body world transforms written by DynamicPhysicsRobot when simulationMode === 'dynamic'
 export const dynamicLinkMatrices: Record<string, THREE.Matrix4> = {};
 
-// Shared live playground object world positions updated by Rapier bodies so Vision & Mission tracking stays accurate
+// Shared live playground object world positions & rotations updated by Rapier bodies
 export const liveObjectPositions: Record<string, [number, number, number]> = {};
+export const liveObjectQuaternions: Record<string, [number, number, number, number]> = {};
+
+export interface GraspConstraintState {
+  active: boolean;
+  objectId: string | null;
+  arm: 'left' | 'right';
+  localOffset: [number, number, number];
+}
+
+export const liveGraspConstraint: GraspConstraintState = {
+  active: false,
+  objectId: null,
+  arm: 'right',
+  localOffset: [0, -0.02, 0.02],
+};
 
 export function getLivePlaygroundObjects<T extends { id: string; position: [number, number, number] }>(
   objects: T[],
@@ -27,6 +42,15 @@ export function emitVisionFrame(canvas: HTMLCanvasElement) {
   if (visionFrameConsumer) visionFrameConsumer(canvas);
 }
 
+export interface ShowcaseCameraTarget {
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export const showcaseCameraOverride: { active: ShowcaseCameraTarget | null } = {
+  active: null,
+};
+
 /**
  * High-frequency mutable state updated inside the 3D simulation loop (useFrame)
  * and sampled at ~10 Hz by UI telemetry/inspector widgets to avoid React re-render overhead on every frame.
@@ -34,6 +58,9 @@ export function emitVisionFrame(canvas: HTMLCanvasElement) {
 export interface LiveFrameState {
   measuredAngles: PoseMap;
   jointVelocities: PoseMap;
+  rootPosition: [number, number, number];
+  seatedOnBench: boolean;
+  unsupportedSit: boolean;
   endEffectors: {
     headCamera: [number, number, number];
     headForward: [number, number, number];
@@ -46,6 +73,20 @@ export interface LiveFrameState {
   fps: number;
   physicsHz: number;
   rapierStepCount: number;
+  kineticEnergyJ: number;
+  potentialEnergyJ: number;
+  dynamicFallDetected: boolean;
+  centerDepthMeters: number | null;
+  backendState: {
+    active: boolean;
+    engine: string;
+    simTime: number;
+    physicsHz: number;
+    angles: PoseMap;
+    velocities: PoseMap;
+    torques: PoseMap;
+    footContacts?: { left: boolean; right: boolean };
+  };
   headDetections: DetectedSceneObject[];
   lastCapturedFrameDataUrl: string | null;
 }
@@ -57,11 +98,27 @@ const initialStability = computeStabilityState(initialPose);
 export const liveFrameState: LiveFrameState = {
   measuredAngles: { ...initialPose },
   jointVelocities: Object.fromEntries(Object.keys(initialPose).map((k) => [k, 0])),
+  rootPosition: [0, 0, 0],
+  seatedOnBench: false,
+  unsupportedSit: false,
   endEffectors: initialFk.endEffectors,
   stability: initialStability,
   fps: 0,
   physicsHz: 0,
   rapierStepCount: 0,
+  kineticEnergyJ: 0,
+  potentialEnergyJ: 0,
+  dynamicFallDetected: false,
+  centerDepthMeters: null,
+  backendState: {
+    active: false,
+    engine: 'browser',
+    simTime: 0,
+    physicsHz: 0,
+    angles: {},
+    velocities: {},
+    torques: {},
+  },
   headDetections: [],
   lastCapturedFrameDataUrl: null,
 };

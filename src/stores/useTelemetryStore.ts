@@ -32,7 +32,7 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
       timestamp: new Date().toLocaleTimeString(),
       level: 'info',
       source: 'SYSTEM',
-      message: 'AURA Robotics Workstation initialized (AURA MK-01 conceptual model, 35 DOF).',
+      message: 'AURA Robotics Workstation initialized (AURA MK-02 conceptual model, 35 DOF).',
     },
   ],
 

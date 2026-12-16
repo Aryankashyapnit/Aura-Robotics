@@ -310,7 +310,7 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
     const idx = get().playgroundObjects.length;
     const color = OBJECT_COLORS[idx % OBJECT_COLORS.length]!;
     const xJitter = ((idx % 5) - 2) * 0.24;
-    const pos: [number, number, number] =
+      const pos: [number, number, number] =
       customPos ??
       (type === 'platform'
         ? [0.65, 0.25, 0.4]
@@ -318,7 +318,11 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
           ? [-0.75, 0.18, 0.45]
           : type === 'table'
             ? [0.0, 0.36, 0.82]
-            : [xJitter, 1.35, 0.52]);
+            : type === 'chair'
+              ? [0.0, 0.24, -0.26]
+              : type === 'container'
+                ? [0.22, 0.72, 0.56]
+                : [xJitter, 1.35, 0.52]);
 
     const defaults: Record<
       PlaygroundObjectType,
@@ -330,6 +334,8 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
       platform: { scale: [0.75, 0.12, 0.75], mass: 30, isStatic: true, rot: [0, 0, 0] },
       obstacle: { scale: [0.24, 0.52, 0.24], mass: 12, isStatic: false, rot: [0, 0, 0] },
       table: { scale: [0.9, 0.72, 0.48], mass: 45, isStatic: true, rot: [0, 0, 0] },
+      chair: { scale: [0.46, 0.48, 0.34], mass: 28, isStatic: true, rot: [0, 0, 0] },
+      container: { scale: [0.24, 0.12, 0.24], mass: 3.5, isStatic: true, rot: [0, 0, 0] },
     };
     const cfg = defaults[type];
     const newObj: PlaygroundObject = {

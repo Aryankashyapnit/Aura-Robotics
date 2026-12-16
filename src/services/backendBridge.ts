@@ -7,7 +7,12 @@ export interface BackendStateMessage {
   simTime: number;
   physicsHz: number;
   engine: 'mujoco' | 'python_kinematic';
+  jointCount?: number;
   angles: PoseMap;
+  velocities?: PoseMap;
+  torques?: PoseMap;
+  footContacts?: { left: boolean; right: boolean };
+  comWorld?: [number, number, number];
 }
 
 export type BridgeListener = (msg: BackendStateMessage) => void;
@@ -82,6 +87,12 @@ class OptionalSimulationBridge {
   sendControlTargets(angles: PoseMap): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({ type: 'set_targets', angles }));
+    return true;
+  }
+
+  sendReset(): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: 'reset' }));
     return true;
   }
 

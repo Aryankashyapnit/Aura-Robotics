@@ -3,6 +3,7 @@ import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
+import { liveFrameState } from '@/robotics/model/liveFrameState';
 
 export function IkTargetGizmo() {
   const ik = useRobotStore((s) => s.ik);
@@ -35,6 +36,7 @@ export function IkTargetGizmo() {
       arm: ik.arm,
       target: nextTarget,
       initialPose: currentPose,
+      rootPosition: liveFrameState.rootPosition,
       includeWaist: ik.includeWaist,
       damping: ik.damping,
       maxIterations: 48,

@@ -1,14 +1,27 @@
+import { z } from 'zod';
 import type { PlaygroundObject, PoseMap } from '@/types/robotics';
-import { JOINT_MAP, clampPose, createNeutralPose, deg } from '@/robotics/joints/jointConfig';
+import {
+  BUILTIN_POSE_PRESETS,
+  JOINT_MAP,
+  clampJointAngle,
+  clampPose,
+  createNeutralPose,
+  deg,
+} from '@/robotics/joints/jointConfig';
 import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
+import { validateWaypointCollisionFree } from '@/robotics/manipulation/manipulationController';
 
 export type MissionIntentType =
   | 'raise_hand'
   | 'look_direction'
+  | 'look_object'
   | 'wave'
   | 'stand_upright'
   | 'reach_object'
   | 'reach_coordinate'
+  | 'pick_object'
+  | 'place_object'
+  | 'pick_and_place'
   | 'neutral_pose'
   | 'stop'
   | 'reset_simulation'
@@ -19,12 +32,14 @@ export type MissionIntentType =
 export interface ParsedIntent {
   rawCommand: string;
   intent: MissionIntentType;
-  confidenceMode: 'deterministic_rule';
+  confidenceMode: 'deterministic_rule' | 'structured_llm';
   parameters: {
     side?: 'left' | 'right';
     direction?: 'left' | 'right' | 'up' | 'down' | 'center';
     targetColor?: string;
     targetType?: string;
+    destinationColor?: string;
+    destinationType?: string;
     coordinates?: [number, number, number];
   };
   reason?: string;
@@ -38,12 +53,15 @@ export interface ValidationResult {
 }
 
 export interface PlannedAction {
-  kind: 'apply_pose' | 'play_clip' | 'stop' | 'reset';
+  kind: 'apply_pose' | 'play_clip' | 'pick_and_place' | 'stop' | 'reset';
   label: string;
   clipId?: string;
   targetPose?: PoseMap;
   targetCoordinates?: [number, number, number];
   ikErrorMeters?: number;
+  targetObjectId?: string;
+  destinationContainerId?: string;
+  arm?: 'left' | 'right';
 }
 
 export interface CommandExecutionReport {
@@ -55,7 +73,78 @@ export interface CommandExecutionReport {
 }
 
 const MAX_WORKSPACE_RADIUS_M = 1.15;
-const MAX_EXECUTION_DURATION_S = 10.0;
+const MAX_EXECUTION_DURATION_S = 14.0;
+
+const StructuredLlmActionSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('stop'),
+    label: z.string().min(1).max(80),
+  }),
+  z.object({
+    kind: z.literal('reset'),
+    label: z.string().min(1).max(80),
+  }),
+  z.object({
+    kind: z.literal('play_clip'),
+    label: z.string().min(1).max(80),
+    clipId: z.enum([
+      'clip_idle',
+      'clip_stand_upright',
+      'clip_wave',
+      'clip_head_rotation',
+      'clip_arm_extension',
+      'clip_squat',
+      'clip_sit',
+      'clip_reach',
+    ]),
+  }),
+  z.object({
+    kind: z.literal('pick_and_place'),
+    label: z.string().min(1).max(80),
+    targetObjectId: z.string().min(1).max(64),
+    destinationContainerId: z.string().min(1).max(64),
+    arm: z.enum(['left', 'right']).optional(),
+  }),
+  z.object({
+    kind: z.literal('apply_pose'),
+    label: z.string().min(1).max(80),
+    targetPose: z.record(z.string(), z.number().finite()),
+  }),
+]);
+
+/**
+ * Validates optional external LLM JSON responses strictly against allowed structured robot actions.
+ * Arbitrary code, shell directives, and unverified fields are rejected.
+ */
+export function validateStructuredLlmAction(
+  rawJson: unknown,
+): { ok: true; action: PlannedAction } | { ok: false; error: string } {
+  const parsed = StructuredLlmActionSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') };
+  }
+  const data = parsed.data;
+  if (data.kind === 'apply_pose') {
+    return {
+      ok: true,
+      action: {
+        kind: 'apply_pose',
+        label: data.label,
+        targetPose: clampPose(data.targetPose),
+      },
+    };
+  }
+  return { ok: true, action: data };
+}
+
+function extractColorAndType(text: string): { color?: string; type?: string } {
+  const colors = ['red', 'green', 'blue', 'yellow', 'orange', 'white', 'gray', 'amber'];
+  const types = ['container', 'bin', 'tote', 'box', 'cube', 'sphere', 'ball', 'table', 'platform', 'ramp', 'obstacle', 'bench', 'chair'];
+  return {
+    color: colors.find((c) => text.includes(c)),
+    type: types.find((t) => text.includes(t)),
+  };
+}
 
 /**
  * Stage 1: Deterministic Local Intent Parser
@@ -71,7 +160,7 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
       intent: 'unsupported',
       confidenceMode: 'deterministic_rule',
       parameters: {},
-      reason: 'Empty command. Try "Raise your right hand", "Look left", "Wave", or "Reach toward the red cube".',
+      reason: 'Empty command. Try "Raise your right hand", "Pick up the red cube", "Look at the red cube", or "Reach toward the red cube".',
     };
   }
 
@@ -89,6 +178,63 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
 
   if (/\b(stand upright|stand up|stand straight|zero pose)\b/.test(norm)) {
     return { rawCommand, intent: 'stand_upright', confidenceMode: 'deterministic_rule', parameters: {} };
+  }
+
+  // Pick & Place compound intent: "pick up the red cube and place it in the container"
+  if (
+    (/\b(pick|grab|take|lift)\b/.test(norm) && /\b(place|put|drop|deposit)\b/.test(norm)) ||
+    /\bpick and place\b/.test(norm)
+  ) {
+    const [pickPart, placePart] = norm.split(/\b(?:and|then|into|in)\b(.+)/);
+    const objSpec = extractColorAndType(pickPart ?? norm);
+    const destSpec = extractColorAndType(placePart ?? 'container');
+    const side = norm.includes('left') ? 'left' : undefined;
+    return {
+      rawCommand,
+      intent: 'pick_and_place',
+      confidenceMode: 'deterministic_rule',
+      parameters: {
+        side,
+        targetColor: objSpec.color ?? 'red',
+        targetType: objSpec.type ?? 'cube',
+        destinationColor: destSpec.color,
+        destinationType: destSpec.type ?? 'container',
+      },
+    };
+  }
+
+  // Pick / grab single object (defaults placement into designated tote bin)
+  if (/\b(pick up|pick|grab|grasp)\b/.test(norm)) {
+    const objSpec = extractColorAndType(norm);
+    const side = norm.includes('left') ? 'left' : undefined;
+    if (objSpec.color || objSpec.type) {
+      return {
+        rawCommand,
+        intent: 'pick_object',
+        confidenceMode: 'deterministic_rule',
+        parameters: {
+          side,
+          targetColor: objSpec.color,
+          targetType: objSpec.type ?? 'cube',
+          destinationType: 'container',
+        },
+      };
+    }
+  }
+
+  // Place in container (when holding or targeting cube -> container)
+  if (/\b(place|put|drop)\b.*\b(container|bin|tote|basket)\b/.test(norm)) {
+    const objSpec = extractColorAndType(norm.replace(/\b(container|bin|tote|basket)\b/g, ''));
+    return {
+      rawCommand,
+      intent: 'place_object',
+      confidenceMode: 'deterministic_rule',
+      parameters: {
+        targetColor: objSpec.color ?? 'red',
+        targetType: objSpec.type ?? 'cube',
+        destinationType: 'container',
+      },
+    };
   }
 
   if (/\b(wave|say hello|greet)\b/.test(norm)) {
@@ -109,6 +255,22 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
     return { rawCommand, intent: 'raise_hand', confidenceMode: 'deterministic_rule', parameters: { side } };
   }
 
+  // Look at scene object: "look at the red cube"
+  if (/\b(look|face|track|inspect)\b.*\b(at|toward)\b/.test(norm)) {
+    const objSpec = extractColorAndType(norm);
+    if (objSpec.color || objSpec.type) {
+      return {
+        rawCommand,
+        intent: 'look_object',
+        confidenceMode: 'deterministic_rule',
+        parameters: {
+          targetColor: objSpec.color,
+          targetType: objSpec.type,
+        },
+      };
+    }
+  }
+
   if (/\b(look|turn head|face)\b/.test(norm)) {
     let direction: 'left' | 'right' | 'up' | 'down' | 'center';
     if (norm.includes('left')) direction = 'left';
@@ -122,7 +284,7 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
         intent: 'unsupported',
         confidenceMode: 'deterministic_rule',
         parameters: {},
-        reason: 'Specify a head look direction: left, right, up, down, or forward.',
+        reason: 'Specify a head look direction (left/right/up/down/forward) or scene target ("Look at the red cube").',
       };
     }
     return { rawCommand, intent: 'look_direction', confidenceMode: 'deterministic_rule', parameters: { direction } };
@@ -145,19 +307,16 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
     };
   }
 
-  // Reach toward named scene object: e.g. "reach toward the red cube"
+  // Reach toward named scene object
   if (/\breach\b/.test(norm)) {
-    const colors = ['red', 'green', 'blue', 'yellow', 'orange', 'white', 'gray', 'amber'];
-    const types = ['cube', 'sphere', 'ball', 'table', 'platform', 'ramp', 'obstacle', 'box'];
-    const foundColor = colors.find((c) => norm.includes(c));
-    const foundType = types.find((t) => norm.includes(t));
+    const objSpec = extractColorAndType(norm);
     const side = norm.includes('left') ? 'left' : 'right';
-    if (foundColor || foundType) {
+    if (objSpec.color || objSpec.type) {
       return {
         rawCommand,
         intent: 'reach_object',
         confidenceMode: 'deterministic_rule',
-        parameters: { side, targetColor: foundColor, targetType: foundType },
+        parameters: { side, targetColor: objSpec.color, targetType: objSpec.type },
       };
     }
   }
@@ -167,7 +326,7 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
     intent: 'unsupported',
     confidenceMode: 'deterministic_rule',
     parameters: {},
-    reason: `Unsupported command "${rawCommand}". Supported capabilities include pose/motion commands (raise hand, look left/right/up/down, wave, stand upright, squat, sit, neutral), reaching scene objects or coordinates, stop, and reset simulation. Autonomous walking, navigation, and unvalidated physical actions are not supported.`,
+    reason: `Unsupported command "${rawCommand}". Supported actions include pose/motion control, looking at scene targets, IK reaching, grounded Squat/Sit, and picking & placing scene objects into containers.`,
   };
 }
 
@@ -179,6 +338,43 @@ function colorMatches(hex: string, colorName: string): boolean {
   if (colorName === 'amber' || colorName === 'yellow' || colorName === 'orange')
     return c.includes('f5b942') || c.includes('f59e') || c.includes('eab3');
   return false;
+}
+
+function findSceneMatch(
+  sceneObjects: PlaygroundObject[],
+  color?: string,
+  type?: string,
+): PlaygroundObject | undefined {
+  return sceneObjects.find((obj) => {
+    const typeOk =
+      !type ||
+      obj.type === type ||
+      (type === 'box' && obj.type === 'cube') ||
+      (type === 'ball' && obj.type === 'sphere') ||
+      ((type === 'bin' || type === 'tote' || type === 'container') && obj.type === 'container') ||
+      ((type === 'bench' || type === 'chair') && obj.type === 'chair') ||
+      obj.name.toLowerCase().includes(type);
+    const colorOk =
+      !color || colorMatches(obj.color, color) || obj.name.toLowerCase().includes(color);
+    return typeOk && colorOk;
+  });
+}
+
+/**
+ * Splits compound commands (separated by `;` or `then` / non-pick-and-place `and`) into queued mission commands.
+ */
+export function splitMissionCommands(rawInput: string): string[] {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return [];
+  const lower = trimmed.toLowerCase();
+  // Keep "pick up X and place it in the container" unified as one pick_and_place intent
+  if (/\b(pick|grab|take|lift)\b/.test(lower) && /\b(place|put|drop)\b/.test(lower)) {
+    return [trimmed];
+  }
+  return trimmed
+    .split(/\s*(?:;|then|\band\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -196,7 +392,7 @@ export function planMissionCommand(
       intent,
       validation: {
         valid: false,
-        errors: [intent.reason ?? 'Command not supported by AURA MK-01 command validator.'],
+        errors: [intent.reason ?? 'Command not supported by AURA MK-02 command validator.'],
         warnings: [],
         maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
       },
@@ -212,7 +408,7 @@ export function planMissionCommand(
       validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 0.1 },
       plan: { kind: 'stop', label: 'Emergency Stop' },
       status: 'executed',
-      message: 'Emergency stop engaged: playback halted and joint targets locked.',
+      message: 'Emergency stop engaged: queue cleared, playback halted, and joint targets locked.',
     };
   }
 
@@ -258,22 +454,43 @@ export function planMissionCommand(
   }
 
   if (intent.intent === 'squat') {
+    const squatPreset = BUILTIN_POSE_PRESETS.find((p) => p.id === 'pose_squat');
     return {
       intent,
-      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 4.0 },
-      plan: { kind: 'play_clip', label: 'Squat Cycle', clipId: 'clip_squat' },
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 3.5 },
+      plan: squatPreset
+        ? { kind: 'apply_pose', label: 'Grounded Squat', targetPose: { ...squatPreset.angles } }
+        : { kind: 'play_clip', label: 'Squat Cycle', clipId: 'clip_squat' },
       status: 'executed',
-      message: 'Executing keyframed Squat motion preset.',
+      message: 'Executing grounded Squat with floor-pinned foot soles.',
     };
   }
 
   if (intent.intent === 'sit') {
+    const chair = sceneObjects.find((o) => o.type === 'chair');
+    if (!chair) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: ['No bench or chair exists in the workspace for safe seated support.'],
+          warnings: [],
+          maxExecutionSeconds: 1.0,
+        },
+        plan: null,
+        status: 'rejected',
+        message: 'Rejected Sit command: no bench/chair detected in Physics Lab workspace.',
+      };
+    }
+    const sitPreset = BUILTIN_POSE_PRESETS.find((p) => p.id === 'pose_sit');
     return {
       intent,
       validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 3.0 },
-      plan: { kind: 'play_clip', label: 'Seated Inspection', clipId: 'clip_sit' },
+      plan: sitPreset
+        ? { kind: 'apply_pose', label: 'Sit on Inspection Bench', targetPose: { ...sitPreset.angles } }
+        : { kind: 'play_clip', label: 'Seated Inspection', clipId: 'clip_sit' },
       status: 'executed',
-      message: 'Executing Seated Inspection pose transition.',
+      message: `Commanded seated posture grounded on "${chair.name}".`,
     };
   }
 
@@ -319,22 +536,164 @@ export function planMissionCommand(
     };
   }
 
+  if (intent.intent === 'look_object') {
+    const matched = findSceneMatch(
+      sceneObjects,
+      intent.parameters.targetColor,
+      intent.parameters.targetType,
+    );
+    if (!matched) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: ['Target object not found for head visual orientation.'],
+          warnings: [],
+          maxExecutionSeconds: 1.5,
+        },
+        plan: null,
+        status: 'rejected',
+        message: 'Could not orient camera: target object not found in active scene.',
+      };
+    }
+    const dx = matched.position[0];
+    const dy = matched.position[1] - 1.64;
+    const dz = Math.max(0.15, matched.position[2] - 0.1);
+    const nextPose = clampPose({
+      ...currentPose,
+      j_neck_yaw: clampJointAngle('j_neck_yaw', Math.atan2(dx, dz)),
+      j_neck_pitch: clampJointAngle('j_neck_pitch', -Math.atan2(dy, dz) * 0.65),
+    });
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 1.5 },
+      plan: {
+        kind: 'apply_pose',
+        label: `Look at ${matched.name}`,
+        targetPose: nextPose,
+        targetCoordinates: [...matched.position],
+      },
+      status: 'executed',
+      message: `Oriented head optics toward ${matched.name} at [${matched.position.map((v) => v.toFixed(2)).join(', ')}].`,
+    };
+  }
+
+  // Pick / Place / Pick-and-Place Mission
+  if (
+    intent.intent === 'pick_object' ||
+    intent.intent === 'place_object' ||
+    intent.intent === 'pick_and_place'
+  ) {
+    const obj = findSceneMatch(
+      sceneObjects.filter((o) => !o.isStatic),
+      intent.parameters.targetColor,
+      intent.parameters.targetType,
+    );
+    const bin = findSceneMatch(
+      sceneObjects,
+      intent.parameters.destinationColor,
+      intent.parameters.destinationType ?? 'container',
+    );
+    if (!obj) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: ['No matching graspable object found in scene perception.'],
+          warnings: [],
+          maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
+        },
+        plan: null,
+        status: 'rejected',
+        message: 'Rejected manipulation mission: target object missing from workspace.',
+      };
+    }
+    if (!bin) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: ['Designated destination container not found in workspace.'],
+          warnings: [],
+          maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
+        },
+        plan: null,
+        status: 'rejected',
+        message: 'Rejected manipulation mission: destination container missing.',
+      };
+    }
+
+    const shoulderX = obj.position[0] > 0.14 ? 0.225 : -0.225;
+    const arm: 'left' | 'right' = intent.parameters.side ?? (shoulderX > 0 ? 'left' : 'right');
+    const objDist = Math.hypot(obj.position[0] - shoulderX, obj.position[1] - 1.4, obj.position[2]);
+    const binDist = Math.hypot(bin.position[0] - shoulderX, bin.position[1] - 1.4, bin.position[2]);
+
+    if (objDist > MAX_WORKSPACE_RADIUS_M || binDist > MAX_WORKSPACE_RADIUS_M) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: [`Pick/place coordinates exceed ${MAX_WORKSPACE_RADIUS_M} m safe manipulation reach envelope.`],
+          warnings: [],
+          maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
+        },
+        plan: null,
+        status: 'rejected',
+        message: `Target "${obj.name}" or "${bin.name}" lies outside manipulation reach.`,
+      };
+    }
+
+    const colCheck = validateWaypointCollisionFree(
+      [obj.position[0], obj.position[1] + 0.14, obj.position[2]],
+      sceneObjects,
+      new Set([obj.id, bin.id]),
+    );
+    if (!colCheck.valid) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: [colCheck.reason ?? 'Tabletop clearance check failed.'],
+          warnings: [],
+          maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
+        },
+        plan: null,
+        status: 'rejected',
+        message: colCheck.reason ?? 'Approach waypoint failed collision validation.',
+      };
+    }
+
+    return {
+      intent,
+      validation: {
+        valid: true,
+        errors: [],
+        warnings: [],
+        maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
+      },
+      plan: {
+        kind: 'pick_and_place',
+        label: `Pick "${obj.name}" -> Place in "${bin.name}"`,
+        targetObjectId: obj.id,
+        destinationContainerId: bin.id,
+        arm,
+        targetCoordinates: [...obj.position],
+      },
+      status: 'executed',
+      message: `Queued validated manipulation mission: pick "${obj.name}" and place inside "${bin.name}".`,
+    };
+  }
+
   // Reach object or coordinate via real IK solver
   let targetPos: [number, number, number] | undefined = intent.parameters.coordinates;
   let targetLabel = 'Target Coordinate';
 
   if (intent.intent === 'reach_object') {
-    const { targetColor, targetType } = intent.parameters;
-    const matched = sceneObjects.find((obj) => {
-      const typeOk =
-        !targetType ||
-        obj.type === targetType ||
-        (targetType === 'box' && obj.type === 'cube') ||
-        (targetType === 'ball' && obj.type === 'sphere') ||
-        obj.name.toLowerCase().includes(targetType);
-      const colorOk = !targetColor || colorMatches(obj.color, targetColor) || obj.name.toLowerCase().includes(targetColor);
-      return typeOk && colorOk;
-    });
+    const matched = findSceneMatch(
+      sceneObjects,
+      intent.parameters.targetColor,
+      intent.parameters.targetType,
+    );
 
     if (!matched) {
       return {
@@ -342,14 +701,14 @@ export function planMissionCommand(
         validation: {
           valid: false,
           errors: [
-            `Scene object matching "${targetColor ?? ''} ${targetType ?? ''}".trim() was not found in the active environment.`,
+            `Scene object matching "${intent.parameters.targetColor ?? ''} ${intent.parameters.targetType ?? ''}".trim() was not found in the active environment.`,
           ],
           warnings: [],
           maxExecutionSeconds: MAX_EXECUTION_DURATION_S,
         },
         plan: null,
         status: 'rejected',
-        message: `Target object not found in active scene. Spawn a ${targetColor ?? ''} ${targetType ?? 'cube'} in Physics Lab or reset scene.`,
+        message: `Target object not found in active scene. Spawn a ${intent.parameters.targetColor ?? ''} ${intent.parameters.targetType ?? 'cube'} in Physics Lab or reset scene.`,
       };
     }
 
@@ -372,7 +731,6 @@ export function planMissionCommand(
     };
   }
 
-  // Validate reach envelope from shoulder (~y=1.40)
   const shoulderOrigin: [number, number, number] = [intent.parameters.side === 'left' ? 0.225 : -0.225, 1.4, 0];
   const distFromShoulder = Math.hypot(
     targetPos[0] - shoulderOrigin[0],
@@ -407,7 +765,6 @@ export function planMissionCommand(
     damping: 0.05,
   });
 
-  // Also orient neck slightly toward target
   const dx = targetPos[0];
   const dz = Math.max(0.05, targetPos[2]);
   ik.pose['j_neck_yaw'] = Math.max(-1.2, Math.min(1.2, Math.atan2(dx, dz)));

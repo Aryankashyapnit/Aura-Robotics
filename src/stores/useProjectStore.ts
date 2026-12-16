@@ -33,7 +33,7 @@ interface ProjectState {
 export const useProjectStore = create<ProjectState>((set, get) => ({
   projects: [],
   activeProjectId: 'proj_default',
-  activeProjectName: 'AURA MK-01 Baseline',
+  activeProjectName: 'AURA MK-02 Baseline',
   lastSavedAt: null,
   loading: false,
 
@@ -59,12 +59,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const now = new Date().toISOString();
 
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: get().activeProjectId,
       name: get().activeProjectName,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      robotId: 'aura-mk01',
+      robotId: 'aura-mk02',
       jointAngles: { ...robot.targetAngles },
       motorStrengths: { ...robot.motorStrengths },
       jointDampings: { ...robot.jointDampings },

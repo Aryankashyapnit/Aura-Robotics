@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CuboidCollider,
@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { dynamicLinkMatrices, liveFrameState } from '@/robotics/model/liveFrameState';
 import { JOINT_MAP } from '@/robotics/joints/jointConfig';
 import { computeStabilityFromLinks } from '@/robotics/kinematics/kinematics';
+import { LINK_MASS_SPECS } from '@/robotics/model/robotSpec';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 
@@ -60,6 +61,39 @@ export function DynamicPhysicsRobot() {
 
   const lFootContactsRef = useRef(0);
   const rFootContactsRef = useRef(0);
+
+  // Sync dynamic friction/restitution parameters onto all active colliders cleanly without reset
+  useEffect(() => {
+    const fric = physicsConfig.friction;
+    const rest = physicsConfig.restitution;
+    const bodies = [
+      pelvisRef.current,
+      torsoRef.current,
+      headRef.current,
+      lUpperArmRef.current,
+      lForearmRef.current,
+      lHandRef.current,
+      rUpperArmRef.current,
+      rForearmRef.current,
+      rHandRef.current,
+      lThighRef.current,
+      lShinRef.current,
+      lFootRef.current,
+      rThighRef.current,
+      rShinRef.current,
+      rFootRef.current,
+    ];
+    for (const body of bodies) {
+      if (!body) continue;
+      const isFoot = body === lFootRef.current || body === rFootRef.current;
+      const count = body.numColliders();
+      for (let i = 0; i < count; i++) {
+        const col = body.collider(i);
+        col.setFriction(isFoot ? Math.max(0.85, fric) : fric);
+        col.setRestitution(isFoot ? rest * 0.25 : rest);
+      }
+    }
+  }, [physicsConfig.friction, physicsConfig.restitution]);
 
   // Motorized joints matching AURA MK-01 dimensions
   const jWaist = useRevoluteJoint(pelvisRef, torsoRef, [[0, 0.075, 0], [0, 0, 0], [1, 0, 0], [-0.45, 0.78]]);
@@ -207,6 +241,27 @@ export function DynamicPhysicsRobot() {
       left: lInContact,
       right: rInContact,
     });
+
+    // Compute exact real mechanical kinetic & potential energy + torso fall condition
+    const gMag = Math.abs(useSimulationStore.getState().physicsConfig.gravity);
+    let ke = 0;
+    let pe = 0;
+    const massMap = Object.fromEntries(LINK_MASS_SPECS.map((m) => [m.linkId, m.conceptualMassKg]));
+    for (const [id, body] of entries) {
+      if (!body) continue;
+      const m = massMap[id] ?? 1.0;
+      const v = body.linvel();
+      const vSq = v.x * v.x + v.y * v.y + v.z * v.z;
+      const p = body.translation();
+      ke += 0.5 * m * vSq;
+      pe += m * gMag * Math.max(0, p.y);
+    }
+    liveFrameState.kineticEnergyJ = ke;
+    liveFrameState.potentialEnergyJ = pe;
+    const [pitchDeg, , rollDeg] = liveFrameState.stability.bodyOrientationDeg;
+    const pelvisY = pelvisRef.current ? pelvisRef.current.translation().y : 0.91;
+    liveFrameState.dynamicFallDetected =
+      pelvisY < 0.42 || Math.abs(pitchDeg) > 48 || Math.abs(rollDeg) > 48;
   });
 
   const fric = physicsConfig.friction;

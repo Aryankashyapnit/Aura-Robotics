@@ -1,20 +1,21 @@
 {
   "assets": [
     {
-      "id": "aura-mk01",
-      "name": "AURA MK-01 Humanoid Robot",
-      "path": "/models/aura-mk01.glb",
-      "source": "Original procedural CAD mesh generated via scripts/generate_aura_mk01.py (Blender 5.3.1)",
+      "id": "aura-mk02",
+      "name": "AURA MK-02 Humanoid Robot",
+      "path": "/models/aura-mk02.glb",
+      "source": "Original procedural CAD mesh generated via scripts/generate_aura_mk02.py (Blender 5.3.1)",
       "author": "AURA Robotics Platform",
       "license": "MIT (Original Project Asset)",
-      "attribution": "Original AURA MK-01 mechanical design; no third-party proprietary robot geometry.",
+      "attribution": "Original AURA MK-02 mechanical design; no third-party proprietary robot geometry.",
       "scale": "1 unit = 1 meter (Y-up glTF)",
       "targetHeightMeters": 1.75,
       "conceptualMassKg": 65.0,
       "compression": "Draco Mesh Compression (level 6)",
-      "fileSizeBytes": 564688,
+      "fileSizeBytes": 932952,
       "jointCount": 35,
-      "meshPartCount": 68,
+      "meshPartCount": 73,
+      "collisionMeshCount": 15,
       "jointNodes": [
         "j_l_ankle_pitch",
         "j_l_ankle_roll",
@@ -67,6 +68,7 @@
         "part_head_temple_leds",
         "part_head_visor",
         "part_l_ankle_actuator",
+        "part_l_arm_cabling",
         "part_l_elbow_actuator",
         "part_l_fingers_assembly",
         "part_l_foot_armor",
@@ -77,6 +79,7 @@
         "part_l_hand_dorsal_plate",
         "part_l_hip_actuator",
         "part_l_knee_actuator",
+        "part_l_leg_cabling",
         "part_l_palm_chassis",
         "part_l_shin_armor_front",
         "part_l_shin_calf_cowling",
@@ -96,6 +99,7 @@
         "part_pelvis_front_plate",
         "part_pelvis_rear_plate",
         "part_r_ankle_actuator",
+        "part_r_arm_cabling",
         "part_r_elbow_actuator",
         "part_r_fingers_assembly",
         "part_r_foot_armor",
@@ -106,6 +110,7 @@
         "part_r_hand_dorsal_plate",
         "part_r_hip_actuator",
         "part_r_knee_actuator",
+        "part_r_leg_cabling",
         "part_r_palm_chassis",
         "part_r_shin_armor_front",
         "part_r_shin_calf_cowling",
@@ -120,7 +125,25 @@
         "part_r_upper_arm_shell",
         "part_r_wrist_actuator",
         "part_spine_column",
-        "part_torso_chassis"
+        "part_torso_chassis",
+        "part_torso_wiring_harness"
+      ],
+      "collisionNodes": [
+        "col_link_head",
+        "col_link_l_foot",
+        "col_link_l_forearm",
+        "col_link_l_hand",
+        "col_link_l_shin",
+        "col_link_l_thigh",
+        "col_link_l_upper_arm",
+        "col_link_pelvis",
+        "col_link_r_foot",
+        "col_link_r_forearm",
+        "col_link_r_hand",
+        "col_link_r_shin",
+        "col_link_r_thigh",
+        "col_link_r_upper_arm",
+        "col_link_torso"
       ]
     }
   ]

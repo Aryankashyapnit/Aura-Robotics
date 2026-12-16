@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Download } from 'lucide-react';
-import { registerVisionFrameConsumer } from '@/robotics/model/liveFrameState';
-import { liveFrameState } from '@/robotics/model/liveFrameState';
+import { Camera, Crosshair, Download } from 'lucide-react';
+import { registerVisionFrameConsumer, liveFrameState } from '@/robotics/model/liveFrameState';
 import { DEG_TO_RAD, RAD_TO_DEG } from '@/robotics/joints/jointConfig';
 import { useRobotStore } from '@/stores/useRobotStore';
+import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useUiStore } from '@/stores/useUiStore';
 import { ActionButton, CompactSlider, SectionHeader } from '@/components/ui/EngineeringControls';
 import type { DetectedSceneObject } from '@/types/robotics';
@@ -16,6 +16,7 @@ export function VisionLabModule() {
 
   const targetAngles = useRobotStore((s) => s.targetAngles);
   const setJointAngle = useRobotStore((s) => s.setJointAngle);
+  const playgroundObjects = useSimulationStore((s) => s.playgroundObjects);
 
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [detections, setDetections] = useState<DetectedSceneObject[]>([]);
@@ -63,25 +64,39 @@ export function VisionLabModule() {
           />
 
           {vision.showGroundTruthBoxes &&
-            detections.map((det) => (
-              <div
-                key={det.id}
-                style={{
-                  left: `${det.bbox2d[0] * 100}%`,
-                  top: `${det.bbox2d[1] * 100}%`,
-                  width: `${det.bbox2d[2] * 100}%`,
-                  height: `${det.bbox2d[3] * 100}%`,
-                }}
-                className="pointer-events-none absolute border border-[#76E34D] bg-[#76E34D]/5"
-              >
-                <span className="absolute -top-4 left-0 whitespace-nowrap bg-[#090B0D]/90 px-1 font-mono text-[9px] text-[#76E34D]">
-                  {det.label} ({det.distanceMeters.toFixed(2)}m)
-                </span>
-              </div>
-            ))}
+            detections.map((det, idx) => {
+              const shortTag = det.label
+                .replace('Target Tote Container', 'Tote Bin')
+                .replace('Amber Payload Block', 'Amber Block')
+                .replace('Red Calibration Cube', 'Red Cube')
+                .replace('Green Target Sphere', 'Green Sphere')
+                .replace('Inspection Workbench', 'Workbench');
+              return (
+                <div
+                  key={det.id}
+                  style={{
+                    left: `${det.bbox2d[0] * 100}%`,
+                    top: `${det.bbox2d[1] * 100}%`,
+                    width: `${det.bbox2d[2] * 100}%`,
+                    height: `${det.bbox2d[3] * 100}%`,
+                  }}
+                  className="pointer-events-none absolute border border-[#76E34D] bg-[#76E34D]/5"
+                >
+                  <span
+                    className={`absolute ${
+                      idx % 2 === 1 ? '-bottom-3.5' : '-top-3.5'
+                    } left-0 whitespace-nowrap rounded bg-[#090B0D]/92 px-1 font-mono text-[8.5px] leading-tight text-[#76E34D]`}
+                  >
+                    {shortTag} ({det.distanceMeters.toFixed(2)}m)
+                  </span>
+                </div>
+              );
+            })}
 
           <div className="pointer-events-none absolute bottom-1 right-1 rounded bg-[#090B0D]/80 px-1.5 py-0.5 font-mono text-[9px] text-[#929BA5]">
-            SIMULATED GROUND-TRUTH LABELS
+            {vision.mode === 'depth'
+              ? `SIM DEPTH [0.16–6.5m]${liveFrameState.centerDepthMeters != null ? ` · CTR ${liveFrameState.centerDepthMeters.toFixed(2)}m` : ''}`
+              : 'SIMULATED GROUND-TRUTH LABELS'}
           </div>
         </div>
 
@@ -206,6 +221,27 @@ export function VisionLabModule() {
           />
           Show Simulated Ground-Truth Bounding Boxes
         </label>
+
+        <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+          <span className="inline-flex items-center gap-1 text-[#929BA5]">
+            <Crosshair className="h-3 w-3 text-[#76E34D]" /> Track Target
+          </span>
+          <select
+            aria-label="Head Target Tracking"
+            value={vision.trackingTargetId ?? ''}
+            onChange={(e) => setVision({ trackingTargetId: e.target.value || null })}
+            className="max-w-[140px] rounded border border-[#292F36] bg-[#090B0D] px-2 py-0.5 font-mono text-[10px] text-[#F2F4F5]"
+          >
+            <option value="">Manual Gimbal</option>
+            {playgroundObjects
+              .filter((o) => o.type !== 'chair')
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+          </select>
+        </div>
       </div>
 
       {/* Scene Objects in View */}

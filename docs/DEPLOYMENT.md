@@ -1,7 +1,7 @@
 # Deployment Guide
 
 ## Production Static Build
-AURA Robotics compiles to a static client-side bundle (`dist/`) containing all Three.js, Rapier WASM, Draco decoders, and AURA MK-01 GLB assets.
+AURA Robotics compiles to a static client-side bundle (`dist/`) containing all Three.js, Rapier WASM, Draco decoders, and AURA MK-02 GLB assets.
 
 ```bash
 pnpm exec tsc --noEmit
@@ -15,7 +15,7 @@ Deploy the generated `dist/` directory to any static host (Vercel, Netlify, Clou
 ## Server Headers & MIME Types
 Ensure your static host serves:
 - `.wasm` files (`public/draco/draco_decoder.wasm`, Rapier WASM) with `Content-Type: application/wasm`.
-- `.glb` files (`public/models/aura-mk01.glb`) with `Content-Type: model/gltf-binary` and immutable caching headers when versioned.
+- `.glb` files (`public/models/aura-mk02.glb`) with `Content-Type: model/gltf-binary` and immutable caching headers when versioned.
 
 ## Preview Locally
 ```bash

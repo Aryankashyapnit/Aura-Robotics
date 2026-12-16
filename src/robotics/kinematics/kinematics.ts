@@ -177,11 +177,13 @@ export interface IkSolveOptions {
   arm: 'left' | 'right';
   target: [number, number, number];
   initialPose: PoseMap;
+  rootPosition?: [number, number, number];
   damping?: number;
   stepSize?: number;
   maxIterations?: number;
   toleranceMeters?: number;
   includeWaist?: boolean;
+  wristAlignDown?: boolean;
 }
 
 export interface IkSolveResult {
@@ -193,19 +195,160 @@ export interface IkSolveResult {
 }
 
 /**
+ * Analytic sagittal 2-link leg inverse kinematics for grounded squatting.
+ * Solves hip, knee, and flat-foot ankle pitch for a requested vertical pelvis drop [0..0.42 m].
+ */
+export function solveLegSquatIk(hipDropMeters: number, basePose?: PoseMap): PoseMap {
+  const L1 = 0.420; // thigh length
+  const L2 = 0.405; // shin length
+  const neutral = basePose ? { ...basePose } : {};
+  const maxStandH = L1 + L2 - 0.002;
+  const clampedDrop = Math.max(0, Math.min(0.42, hipDropMeters));
+  const H = Math.max(0.36, Math.min(maxStandH, L1 + L2 - clampedDrop));
+
+  // Law of cosines for knee bend angle (0 = straight, positive = knee flex forward)
+  const cosHipTri = THREE.MathUtils.clamp((L1 * L1 + H * H - L2 * L2) / (2 * L1 * H), -1, 1);
+  const hipFlex = Math.acos(cosHipTri);
+  const cosKneeExt = THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - H * H) / (2 * L1 * L2), -1, 1);
+  const kneeInterior = Math.acos(cosKneeExt);
+  const kneePitch = Math.max(0, Math.PI - kneeInterior);
+  const hipPitch = -hipFlex;
+  const anklePitch = -(hipPitch + kneePitch);
+
+  const waistCounterPitch = THREE.MathUtils.clamp(clampedDrop * 0.85, 0, 0.34);
+
+  return {
+    ...neutral,
+    j_waist_pitch: clampJointAngle('j_waist_pitch', waistCounterPitch),
+    j_l_hip_pitch: clampJointAngle('j_l_hip_pitch', hipPitch),
+    j_r_hip_pitch: clampJointAngle('j_r_hip_pitch', hipPitch),
+    j_l_knee_pitch: clampJointAngle('j_l_knee_pitch', kneePitch),
+    j_r_knee_pitch: clampJointAngle('j_r_knee_pitch', kneePitch),
+    j_l_ankle_pitch: clampJointAngle('j_l_ankle_pitch', anklePitch),
+    j_r_ankle_pitch: clampJointAngle('j_r_ankle_pitch', anklePitch),
+  };
+}
+
+/**
+ * 2-link foot-target leg inverse kinematics placing the ankle at a desired [forwardZ, heightAboveSole0]
+ * relative to pelvis neutral stance while keeping sole horizontal to floor.
+ */
+export function solveFootTargetLegIk(
+  side: 'l' | 'r',
+  footForwardZ: number,
+  hipHeightDropMeters: number,
+  basePose: PoseMap,
+): PoseMap {
+  const L1 = 0.420;
+  const L2 = 0.405;
+  const H = Math.max(0.35, L1 + L2 - Math.max(0, Math.min(0.42, hipHeightDropMeters)));
+  const z = THREE.MathUtils.clamp(footForwardZ, -0.25, 0.35);
+  const D = Math.min(L1 + L2 - 0.002, Math.hypot(H, z));
+  const beta = Math.atan2(z, H);
+  const cosAlpha = THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+  const alpha = Math.acos(cosAlpha);
+  const cosGamma = THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1);
+  const kneePitch = Math.max(0, Math.PI - Math.acos(cosGamma));
+  // -pitch swings thigh forward (+Z)
+  const hipPitch = -(alpha + beta);
+  const anklePitch = -(hipPitch + kneePitch);
+
+  return {
+    ...basePose,
+    [`j_${side}_hip_pitch`]: clampJointAngle(`j_${side}_hip_pitch`, hipPitch),
+    [`j_${side}_knee_pitch`]: clampJointAngle(`j_${side}_knee_pitch`, kneePitch),
+    [`j_${side}_ankle_pitch`]: clampJointAngle(`j_${side}_ankle_pitch`, anklePitch),
+  };
+}
+
+export interface GroundedRootSolution {
+  rootPosition: [number, number, number];
+  seatedOnBench: boolean;
+  unsupportedSit: boolean;
+  minFootYBeforeRoot: number;
+}
+
+/**
+ * Solves exact kinematic world root offset so planted feet stay flush at Y=0 during squatting,
+ * walking previews, and standing bends, and seats pelvis directly onto an existing chair/bench
+ * during seated postures instead of floating in thin air.
+ */
+export function solveGroundedRootPose(
+  pose: PoseMap,
+  sceneObjects: { type: string; position: [number, number, number]; scale: [number, number, number] }[] = [],
+): GroundedRootSolution {
+  const fk = computeForwardKinematics(pose, [0, 0, 0]);
+  const footCornerOffsets: [number, number, number][] = [
+    [-0.046, -0.075, -0.068],
+    [0.046, -0.075, -0.068],
+    [-0.046, -0.075, 0.132],
+    [0.046, -0.075, 0.132],
+  ];
+
+  let minFootY = Infinity;
+  for (const footId of ['link_l_foot', 'link_r_foot'] as const) {
+    const mat = fk.linkTransforms[footId];
+    if (!mat) continue;
+    for (const off of footCornerOffsets) {
+      const worldCorner = new THREE.Vector3(...off).applyMatrix4(mat);
+      if (worldCorner.y < minFootY) minFootY = worldCorner.y;
+    }
+  }
+  if (!Number.isFinite(minFootY)) minFootY = 0;
+
+  const avgHip =
+    ((pose['j_l_hip_pitch'] ?? 0) + (pose['j_r_hip_pitch'] ?? 0)) * 0.5;
+  const avgKnee =
+    ((pose['j_l_knee_pitch'] ?? 0) + (pose['j_r_knee_pitch'] ?? 0)) * 0.5;
+  const isSitPose = avgHip < -1.15 && avgKnee > 1.15;
+
+  if (isSitPose) {
+    const chair = sceneObjects.find((o) => o.type === 'chair');
+    if (chair) {
+      const seatTopY = chair.position[1] + chair.scale[1] * 0.5;
+      // Pelvis chassis bottom lies 0.055m below link_pelvis (0.910m local)
+      const pelvisDropForChair = seatTopY + 0.055 - 0.910;
+      const rootY = Math.min(-minFootY, pelvisDropForChair);
+      const seatZ = chair.position[2] + Math.min(0.08, chair.scale[2] * 0.25);
+      return {
+        rootPosition: [chair.position[0], rootY, seatZ],
+        seatedOnBench: true,
+        unsupportedSit: false,
+        minFootYBeforeRoot: minFootY,
+      };
+    }
+    return {
+      rootPosition: [0, -minFootY, 0],
+      seatedOnBench: false,
+      unsupportedSit: true,
+      minFootYBeforeRoot: minFootY,
+    };
+  }
+
+  return {
+    rootPosition: [0, -minFootY, 0],
+    seatedOnBench: false,
+    unsupportedSit: false,
+    minFootYBeforeRoot: minFootY,
+  };
+}
+
+/**
  * Numerical 3D Jacobian-transpose / Damped Least Squares (Levenberg-Marquardt)
- * Inverse Kinematics solver for AURA MK-01 arm chains with strict joint-limit projection.
+ * Inverse Kinematics solver for AURA MK-02 arm chains with strict joint-limit projection.
  */
 export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResult {
   const {
     arm,
     target,
     initialPose,
+    rootPosition = [0, 0, 0],
     damping = 0.06,
     stepSize = 0.75,
     maxIterations = 60,
     toleranceMeters = 0.015,
     includeWaist = false,
+    wristAlignDown = false,
   } = options;
 
   const side = arm === 'left' ? 'l' : 'r';
@@ -216,16 +359,27 @@ export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResul
     `j_${side}_shoulder_yaw`,
     `j_${side}_elbow_pitch`,
     `j_${side}_forearm_roll`,
-    `j_${side}_wrist_pitch`,
+    ...(!wristAlignDown ? [`j_${side}_wrist_pitch`] : []),
   ];
 
-  const pose: PoseMap = { ...initialPose };
+  const applyWristAlign = (p: PoseMap): PoseMap => {
+    if (!wristAlignDown) return p;
+    const sp = p[`j_${side}_shoulder_pitch`] ?? 0;
+    const ep = p[`j_${side}_elbow_pitch`] ?? 0;
+    const aligned = clampJointAngle(
+      `j_${side}_wrist_pitch`,
+      THREE.MathUtils.clamp(-0.22 - 0.16 * (sp + ep), -0.58, 0.45),
+    );
+    return { ...p, [`j_${side}_wrist_pitch`]: aligned };
+  };
+
+  let pose: PoseMap = applyWristAlign({ ...initialPose });
   const targetVec = new THREE.Vector3(...target);
   const eps = 1e-4;
   const lambdaSq = damping * damping;
 
   const getEE = (p: PoseMap): THREE.Vector3 => {
-    const fk = computeForwardKinematics(p);
+    const fk = computeForwardKinematics(applyWristAlign(p), rootPosition);
     return new THREE.Vector3(...(arm === 'left' ? fk.endEffectors.leftHand : fk.endEffectors.rightHand));
   };
 
@@ -296,6 +450,7 @@ export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResul
       pose[jId] = clampJointAngle(jId, cur + dq);
     }
 
+    pose = applyWristAlign(pose);
     ee = getEE(pose);
     error = ee.distanceTo(targetVec);
   }

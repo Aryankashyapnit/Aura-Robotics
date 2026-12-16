@@ -1,9 +1,9 @@
 import type { ComponentCategory, LinkMassSpec, RobotComponentSpec } from '@/types/robotics';
 
-export const AURA_MK01_METADATA = {
-  id: 'aura-mk01' as const,
-  name: 'AURA MK-01',
-  fullName: 'Autonomous Universal Robotic Assistant — Mark 01',
+export const AURA_MK02_METADATA = {
+  id: 'aura-mk02' as const,
+  name: 'AURA MK-02',
+  fullName: 'Autonomous Universal Robotic Assistant — Mark 02',
   tagline: 'Engineering the Future of Physical Intelligence',
   targetHeightMeters: 1.75,
   nominalMassKg: 65.0,
@@ -14,6 +14,8 @@ export const AURA_MK01_METADATA = {
   disclaimer:
     'Conceptual humanoid simulation model (1.75 m, 65 kg nominal). Dimensions, inertias, and actuator ratings are conceptual engineering parameters, not validated physical hardware specifications.',
 };
+
+export const AURA_MK01_METADATA = AURA_MK02_METADATA;
 
 export const LINK_MASS_SPECS: LinkMassSpec[] = [
   {
@@ -207,6 +209,17 @@ function makeSideParts(side: 'l' | 'r'): RobotComponentSpec[] {
       [`part_${side}_shoulder_actuator`, `part_${side}_elbow_actuator`],
     ),
     part(
+      `part_${side}_arm_cabling`,
+      `${s} Arm Power & Telemetry Conduit`,
+      'Power System',
+      `link_${side}_upper_arm`,
+      [sx * 0.06, 0.08, 0],
+      0.16,
+      'Braided Silicone-Jacketed Harness',
+      `Internal swept power & absolute-encoder loom routing across shoulder to elbow clevis.`,
+      [`part_torso_wiring_harness`, `part_${side}_elbow_actuator`],
+    ),
+    part(
       `part_${side}_upper_arm_shell`,
       `${s} Upper Arm Fairing`,
       'Body Panels',
@@ -328,6 +341,17 @@ function makeSideParts(side: 'l' | 'r'): RobotComponentSpec[] {
       'Machined Ti-6Al-4V Alloy',
       `Primary femur load-bearing spar and knee transmission tie-rod.`,
       [`part_${side}_hip_actuator`, `part_${side}_knee_actuator`],
+    ),
+    part(
+      `part_${side}_leg_cabling`,
+      `${s} Leg Actuator Power Loom`,
+      'Power System',
+      `link_${side}_thigh`,
+      [sx * 0.08, 0.08, 0],
+      0.22,
+      'Braided High-Current Conduit',
+      `Flexible HV motor phase and encoder cable bundle secured via retention clamps.`,
+      [`part_torso_wiring_harness`, `part_${side}_knee_actuator`],
     ),
     part(
       `part_${side}_thigh_armor_front`,
@@ -510,7 +534,18 @@ export const COMPONENT_SPECS: RobotComponentSpec[] = [
     6.4,
     'Machined Ti-6Al-4V Alloy',
     'Upper-body structural ribcage supporting shoulder mounts, neck gimbal, and core payload.',
-    ['part_spine_column', 'part_compute_core', 'part_battery_enclosure'],
+    ['part_spine_column', 'part_compute_core', 'part_battery_enclosure', 'part_torso_wiring_harness'],
+  ),
+  part(
+    'part_torso_wiring_harness',
+    'Torso Braided Wiring & Power Bus',
+    'Power System',
+    'link_torso',
+    [0, 0.12, 0.08],
+    0.45,
+    'Braided PTFE/Silicone Harness',
+    'Main 48V power distribution & dual-redundant EtherCAT telemetry harness spanning spine to neck and shoulders.',
+    ['part_battery_enclosure', 'part_compute_core', 'part_torso_chassis'],
   ),
   part(
     'part_battery_enclosure',

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   CameraPreset,
   EnvironmentPreset,
+  GpuCapabilitiesInfo,
   ModuleId,
   QualityPreset,
   RenderMode,
@@ -13,6 +14,7 @@ export interface VisionSettings {
   height: number;
   mode: 'rgb' | 'depth';
   showGroundTruthBoxes: boolean;
+  trackingTargetId: string | null;
 }
 
 interface UiState {
@@ -27,12 +29,14 @@ interface UiState {
   showAxes: boolean;
   showLabels: boolean;
   showStability: boolean;
+  showColliders: boolean;
 
   qualityPreset: QualityPreset;
   dpr: number;
   reducedMotion: boolean;
   webglSupported: boolean;
   webgpuAvailable: boolean;
+  gpuInfo: GpuCapabilitiesInfo | null;
 
   leftSidebarCollapsed: boolean;
   rightInspectorCollapsed: boolean;
@@ -42,6 +46,7 @@ interface UiState {
   bottomTab: 'timeline' | 'console' | 'telemetry';
 
   vision: VisionSettings;
+  showcaseActive: boolean;
   screenshotTrigger: number;
   captureFrameTrigger: number;
   capturedFrameUrl: string | null;
@@ -53,20 +58,22 @@ interface UiState {
   triggerCameraReset: () => void;
   setOrthographic: (ortho: boolean) => void;
   toggleFlag: (
-    key: 'showGrid' | 'showGround' | 'showAxes' | 'showLabels' | 'showStability',
+    key: 'showGrid' | 'showGround' | 'showAxes' | 'showLabels' | 'showStability' | 'showColliders',
   ) => void;
   setFlag: (
-    key: 'showGrid' | 'showGround' | 'showAxes' | 'showLabels' | 'showStability',
+    key: 'showGrid' | 'showGround' | 'showAxes' | 'showLabels' | 'showStability' | 'showColliders',
     val: boolean,
   ) => void;
   setQualityPreset: (preset: QualityPreset) => void;
   setDpr: (dpr: number) => void;
   setReducedMotion: (reduced: boolean) => void;
   setGraphicsCapabilities: (webgl: boolean, webgpu: boolean) => void;
+  setGpuInfo: (info: GpuCapabilitiesInfo) => void;
   togglePanel: (panel: 'leftSidebarCollapsed' | 'rightInspectorCollapsed' | 'bottomDockCollapsed') => void;
   setPanelSize: (panel: 'rightInspectorWidth' | 'bottomDockHeight', val: number) => void;
   setBottomTab: (tab: 'timeline' | 'console' | 'telemetry') => void;
   setVision: (patch: Partial<VisionSettings>) => void;
+  setShowcaseActive: (active: boolean) => void;
   requestScreenshot: () => void;
   requestFrameCapture: () => void;
   setCapturedFrameUrl: (url: string | null) => void;
@@ -91,12 +98,14 @@ export const useUiStore = create<UiState>((set) => ({
   showAxes: true,
   showLabels: false,
   showStability: false,
+  showColliders: false,
 
   qualityPreset: 'high',
   dpr: 1.5,
   reducedMotion: false,
   webglSupported: true,
   webgpuAvailable: false,
+  gpuInfo: null,
 
   leftSidebarCollapsed: false,
   rightInspectorCollapsed: false,
@@ -111,7 +120,9 @@ export const useUiStore = create<UiState>((set) => ({
     height: 300,
     mode: 'rgb',
     showGroundTruthBoxes: true,
+    trackingTargetId: null,
   },
+  showcaseActive: false,
   screenshotTrigger: 0,
   captureFrameTrigger: 0,
   capturedFrameUrl: null,
@@ -135,6 +146,7 @@ export const useUiStore = create<UiState>((set) => ({
   setDpr: (dpr) => set({ dpr: Math.max(0.5, Math.min(2.0, dpr)) }),
   setReducedMotion: (reduced) => set({ reducedMotion: reduced }),
   setGraphicsCapabilities: (webgl, webgpu) => set({ webglSupported: webgl, webgpuAvailable: webgpu }),
+  setGpuInfo: (gpuInfo) => set({ gpuInfo }),
 
   togglePanel: (panel) => set((s) => ({ [panel]: !s[panel] })),
   setPanelSize: (panel, val) =>
@@ -146,6 +158,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   setBottomTab: (tab) => set({ bottomTab: tab }),
   setVision: (patch) => set((s) => ({ vision: { ...s.vision, ...patch } })),
+  setShowcaseActive: (active) => set({ showcaseActive: active }),
   requestScreenshot: () => set((s) => ({ screenshotTrigger: s.screenshotTrigger + 1 })),
   requestFrameCapture: () => set((s) => ({ captureFrameTrigger: s.captureFrameTrigger + 1 })),
   setCapturedFrameUrl: (url) => set({ capturedFrameUrl: url }),
