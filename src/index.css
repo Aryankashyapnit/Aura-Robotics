@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/600.css';
+
+:root {
+  --aura-bg-main: #090b0d;
+  --aura-bg-secondary: #111418;
+  --aura-bg-panel: #171b20;
+  --aura-border: #292f36;
+  --aura-accent: #76e34d;
+  --aura-text-primary: #f2f4f5;
+  --aura-text-secondary: #929ba5;
+  --aura-warning: #f5b942;
+  --aura-error: #ef5350;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--aura-bg-main);
+    color: var(--aura-text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    overflow: hidden;
+  }
+
+  .font-mono,
+  code,
+  pre,
+  .tabular-nums {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  * {
+    border-color: var(--aura-border);
+  }
+
+  /* Compact industrial scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0d1014;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #292f36;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3b444e;
+  }
+
+  /* Accessible high-visibility focus ring */
+  :focus-visible {
+    outline: 2px solid var(--aura-accent);
+    outline-offset: 1px;
+  }
+}
+
+/* Reduced motion utility override */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+/* Range input industrial styling */
+input[type='range'].aura-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: #292f36;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].aura-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #76e34d;
+  border: 1px solid #090b0d;
+  cursor: pointer;
+}
+
+input[type='range'].aura-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #76e34d;
+  border: 1px solid #090b0d;
+  cursor: pointer;
+}
+
+input[type='number'].no-spinners::-webkit-inner-spin-button,
+input[type='number'].no-spinners::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'].no-spinners {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
