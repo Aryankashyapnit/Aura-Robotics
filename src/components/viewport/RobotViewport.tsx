@@ -19,6 +19,7 @@ import { AuraRobotModel } from '@/components/viewport/AuraRobotModel';
 import { DynamicPhysicsRobot } from '@/components/viewport/DynamicPhysicsRobot';
 import { PlaygroundObjectsLayer } from '@/components/viewport/PlaygroundObjectsLayer';
 import { StabilityOverlay } from '@/components/viewport/StabilityOverlay';
+import { NavigationPathOverlay } from '@/components/viewport/NavigationPathOverlay';
 import { IkTargetGizmo } from '@/components/viewport/IkTargetGizmo';
 import { liveFrameState } from '@/robotics/model/liveFrameState';
 import { useRobotStore } from '@/stores/useRobotStore';
@@ -241,6 +242,7 @@ export function RobotViewport() {
 
             <AuraRobotModel />
             <StabilityOverlay visible={showStability} />
+            <NavigationPathOverlay />
             <IkTargetGizmo />
           </Suspense>
         </Canvas>

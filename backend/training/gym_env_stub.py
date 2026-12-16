@@ -5,7 +5,9 @@ for AURA MK-02 / MK-03 (35 DOFs: 31 body + 4 hand joints) backed by MuJoCo 4.1.0
 
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional, Tuple
+import json
 import math
+import os
 import numpy as np
 
 try:
@@ -25,7 +27,13 @@ except ImportError:  # pragma: no cover
 
 from backend.simulation.mujoco_runner import AuraSimulationRunner, JOINT_IDS, JOINT_LIMITS, NEUTRAL_POSE
 
-GymTaskId = Literal["standing_balance", "arm_reaching", "target_tracking", "object_grasping"]
+GymTaskId = Literal[
+    "standing_balance",
+    "controlled_stepping",
+    "arm_reaching",
+    "target_tracking",
+    "object_grasping",
+]
 
 
 @dataclass
@@ -150,6 +158,13 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
             vel_pen = 0.01 * sum(abs(v) for v in st["velocities"].values())
             reward = (1.2 if not fall else -10.0) + 0.5 * both_feet - 0.5 * abs(float(com[0])) - vel_pen
             is_success = not fall and contacts["left"] and contacts["right"] and truncated
+        elif self.config.task == "controlled_stepping":
+            contacts = st["footContacts"]
+            root_pos = st.get("rootPosition", [0.0, 0.0, 0.0])
+            forward_progress = float(root_pos[2])
+            single_or_double_support = 0.8 if (contacts["left"] or contacts["right"]) else -1.0
+            reward = (1.0 if not fall else -10.0) + 2.5 * forward_progress + single_or_double_support - 0.4 * abs(float(com[0]))
+            is_success = not fall and (contacts["left"] or contacts["right"]) and self.step_count >= 10
         elif self.config.task == "object_grasping":
             curl = abs(self.runner.angles.get("j_r_fingers_curl", 0.0))
             grasp_bonus = 2.0 if (dist < 0.145 and curl > 0.65) else 0.0
@@ -172,19 +187,58 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
         return obs, float(reward), terminated, truncated, info
 
 
+def save_policy_checkpoint(
+    filepath: str,
+    task: GymTaskId,
+    theta: np.ndarray,
+    std: float,
+    history: List[Dict[str, Any]],
+) -> str:
+    os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
+    payload = {
+        "robot": "AURA MK-04",
+        "task": task,
+        "algorithm": "ppo_clip_gaussian",
+        "joint_ids": JOINT_IDS,
+        "theta": [round(float(x), 6) for x in theta],
+        "std": round(float(std), 6),
+        "epochs": len(history),
+        "final_mean_reward": history[-1]["mean_reward"] if history else 0.0,
+        "history": history,
+    }
+    with open(filepath, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    return filepath
+
+
+def load_policy_checkpoint(filepath: str) -> Dict[str, Any]:
+    with open(filepath, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def train_ppo_clipped_episodes(
-    task: GymTaskId = "arm_reaching", epochs: int = 8, rollouts_per_epoch: int = 4, steps_per_ep: int = 25
+    task: GymTaskId = "arm_reaching",
+    epochs: int = 8,
+    rollouts_per_epoch: int = 4,
+    steps_per_ep: int = 25,
+    checkpoint_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Lightweight PPO-clip advantage-weighted Gaussian policy optimizer over MuJoCo/Python rollouts.
-    Produces real measured reward curves without fabricated numbers.
+    Produces real measured reward curves without fabricated numbers and optionally saves checkpoints.
     """
     env = AuraHumanoidsGymEnv(AuraRlConfig(task=task, max_steps=steps_per_ep))
     rng = np.random.default_rng(42)
-    arm_indices = [
-        JOINT_IDS.index(j)
-        for j in ("j_r_shoulder_pitch", "j_r_shoulder_roll", "j_r_elbow_pitch", "j_waist_pitch")
-    ]
+    if task in ("standing_balance", "controlled_stepping"):
+        active_indices = [
+            JOINT_IDS.index(j)
+            for j in ("j_l_hip_pitch", "j_r_hip_pitch", "j_l_knee_pitch", "j_r_knee_pitch", "j_l_ankle_pitch", "j_r_ankle_pitch")
+        ]
+    else:
+        active_indices = [
+            JOINT_IDS.index(j)
+            for j in ("j_r_shoulder_pitch", "j_r_shoulder_roll", "j_r_elbow_pitch", "j_waist_pitch")
+        ]
     theta = np.zeros(len(JOINT_IDS), dtype=np.float64)
     std = 0.35
     history: List[Dict[str, Any]] = []
@@ -197,7 +251,7 @@ def train_ppo_clipped_episodes(
         for r_idx in range(rollouts_per_epoch):
             env.reset(seed=ep * 100 + r_idx)
             noise = np.zeros(len(JOINT_IDS), dtype=np.float64)
-            noise[arm_indices] = rng.normal(0.0, std, size=len(arm_indices))
+            noise[active_indices] = rng.normal(0.0, std, size=len(active_indices))
             act = np.clip(theta + noise, -1.0, 1.0)
             total_r = 0.0
             last_err = 1.0
@@ -234,6 +288,8 @@ def train_ppo_clipped_episodes(
                 "success_rate": round(ep_success / max(1, rollouts_per_epoch), 3),
             }
         )
+    if checkpoint_path:
+        save_policy_checkpoint(checkpoint_path, task, theta, std, history)
     return history
 
 

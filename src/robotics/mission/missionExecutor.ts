@@ -89,6 +89,18 @@ function dispatchActionImmediate(plan: PlannedAction): void {
     useSteppingStore
       .getState()
       .startStepTo(plan.stepTarget[0], plan.stepTarget[1], plan.label);
+    return;
+  }
+  if (plan.kind === 'step_relative' && typeof plan.stepDistanceMeters === 'number') {
+    useSteppingStore.getState().stepRelative(plan.stepDistanceMeters, plan.label);
+    return;
+  }
+  if (plan.kind === 'turn_by' && typeof plan.turnDeltaRad === 'number') {
+    useSteppingStore.getState().turnBy(plan.turnDeltaRad, plan.label);
+    return;
+  }
+  if (plan.kind === 'navigate_astar' && plan.navWaypoints && plan.navWaypoints.length > 0) {
+    useSteppingStore.getState().startPath(plan.navWaypoints, plan.label);
   }
 }
 
@@ -270,12 +282,17 @@ export function stepMissionQueueFrame(dt: number): void {
       }
       stepFailed = m.failureReason ?? 'Manipulation failed verification.';
     }
-  } else if (currentItem.plan.kind === 'step_to') {
+  } else if (
+    currentItem.plan.kind === 'step_to' ||
+    currentItem.plan.kind === 'step_relative' ||
+    currentItem.plan.kind === 'turn_by' ||
+    currentItem.plan.kind === 'navigate_astar'
+  ) {
     const stepSt = useSteppingStore.getState();
     if (stepSt.phase === 'settled') {
       stepDone = true;
-    } else if (stepSt.phase === 'stopped') {
-      stepFailed = 'Controlled stepping was interrupted.';
+    } else if (stepSt.phase === 'stopped' || stepSt.phase === 'fallen') {
+      stepFailed = stepSt.phase === 'fallen' ? 'Fall detected during locomotion.' : 'Controlled stepping was interrupted.';
     } else {
       subProgress = Math.min(92, elapsed * 25);
     }

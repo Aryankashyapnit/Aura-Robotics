@@ -19,6 +19,8 @@ import {
   solveLegSquatIk,
 } from '@/robotics/kinematics/kinematics';
 import { useSteppingStore } from '@/robotics/kinematics/steppingController';
+import { NAV_WAYPOINTS, buildObstacleMap, planAStarPath } from '@/robotics/navigation/aStarPlanner';
+import { useUiStore } from '@/stores/useUiStore';
 import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
 import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
 import { triggerTextDownload } from '@/services/telemetryExport';
@@ -267,22 +269,71 @@ export function MotionLabModule() {
         </div>
       </div>
 
-      {/* Controlled Stepping & Standing Balance */}
+      {/* Controlled Stepping, Turning & A* Navigation */}
       <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
-        <SectionHeader title="Controlled Stepping & Balance" />
-        <div className="grid grid-cols-3 gap-1.5">
+        <SectionHeader title="Autonomous Locomotion & A* Nav" />
+        <div className="grid grid-cols-4 gap-1">
           <ActionButton
-            onClick={() => stepping.startStepTo(stepping.currentX, stepping.currentZ + 0.36)}
+            onClick={() => stepping.stepRelative(0.45)}
             data-testid="step-forward-btn"
           >
-            Step +0.36m
+            Fwd +0.45m
           </ActionButton>
           <ActionButton
-            onClick={() => stepping.returnToStart()}
-            data-testid="step-origin-btn"
+            onClick={() => stepping.stepRelative(-0.45)}
+            data-testid="step-backward-btn"
           >
-            Return Origin
+            Back -0.45m
           </ActionButton>
+          <ActionButton
+            onClick={() => stepping.turnBy(Math.PI / 2, 'Turning left 90°')}
+            data-testid="turn-left-btn"
+          >
+            Turn L 90°
+          </ActionButton>
+          <ActionButton
+            onClick={() => stepping.turnBy(-Math.PI / 2, 'Turning right 90°')}
+            data-testid="turn-right-btn"
+          >
+            Turn R 90°
+          </ActionButton>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {Object.values(NAV_WAYPOINTS).map((wp) => (
+            <ActionButton
+              key={wp.id}
+              data-testid={`nav-wp-${wp.id}`}
+              onClick={() => {
+                const env = useUiStore.getState().environment;
+                const obstacles = buildObstacleMap(env, playgroundObjects);
+                const plan = planAStarPath(
+                  { x: stepping.currentX, z: stepping.currentZ },
+                  { x: wp.x, z: wp.z },
+                  obstacles,
+                );
+                if (plan.success) {
+                  stepping.startPath(
+                    plan.waypoints,
+                    `A* → ${wp.label} (${plan.totalDistanceM.toFixed(2)} m)`,
+                  );
+                } else {
+                  useTelemetryStore
+                    .getState()
+                    .logEvent('warn', 'NAVIGATION', plan.blockedReason ?? 'A* path blocked');
+                }
+              }}
+            >
+              {wp.id === 'workstation_1'
+                ? 'WS-1'
+                : wp.id === 'workstation_2'
+                  ? 'WS-2'
+                  : wp.id === 'charging_station'
+                    ? 'Charger'
+                    : wp.id === 'storage_rack'
+                      ? 'Rack'
+                      : 'Home'}
+            </ActionButton>
+          ))}
           <ActionButton
             onClick={() => {
               if (simulationMode !== 'kinematic') setSimulationMode('kinematic');
@@ -292,13 +343,13 @@ export function MotionLabModule() {
             }}
             data-testid="balance-trim-btn"
           >
-            Balance Trim
+            Balance
           </ActionButton>
         </div>
         <StatRow
-          label="Stepping"
+          label="Locomotion"
           value={`${stepping.phase.toUpperCase()} (${stepping.stepsCompleted} steps)`}
-          accent={stepping.phase === 'stepping' ? 'amber' : 'default'}
+          accent={stepping.phase === 'stepping' || stepping.phase === 'turning' ? 'amber' : 'default'}
         />
         <div className="text-[10px] text-[#929BA5]">{stepping.currentAction}</div>
       </div>

@@ -117,10 +117,12 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     await page.getByTestId('vision-capture-btn').click();
     await expect(page.getByTestId('vision-captured-frame')).toBeVisible();
 
-    // AI Mission Control Supported, Stepping & Unsupported Commands
+    // AI Mission Control Supported, Stepping, Voice & Autonomous Mission Controls
     await page.getByTestId('nav-mission-control').click();
+    await expect(page.getByTestId('voice-mic-btn')).toBeVisible();
+    await expect(page.getByTestId('autonomous-mission-btn')).toBeVisible();
     const cmdInput = page.getByTestId('mission-command-input');
-    await cmdInput.fill('Move toward the target');
+    await cmdInput.fill('Go to workstation two');
     await page.getByTestId('mission-command-submit').click();
     await expect(page.getByTestId('mission-latest-report')).toContainText('EXECUTED');
     await page.getByTestId('mission-stop-btn').click();

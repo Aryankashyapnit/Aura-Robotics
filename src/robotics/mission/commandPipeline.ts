@@ -10,6 +10,9 @@ import {
 } from '@/robotics/joints/jointConfig';
 import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
 import { validateWaypointCollisionFree } from '@/robotics/manipulation/manipulationController';
+import { NAV_WAYPOINTS, buildObstacleMap, planAStarPath } from '@/robotics/navigation/aStarPlanner';
+import { useSteppingStore } from '@/robotics/kinematics/steppingController';
+import { useUiStore } from '@/stores/useUiStore';
 
 export type MissionIntentType =
   | 'raise_hand'
@@ -29,6 +32,9 @@ export type MissionIntentType =
   | 'sit'
   | 'move_toward'
   | 'return_start'
+  | 'walk_direction'
+  | 'turn_direction'
+  | 'navigate_waypoint'
   | 'unsupported';
 
 export interface ParsedIntent {
@@ -37,12 +43,14 @@ export interface ParsedIntent {
   confidenceMode: 'deterministic_rule' | 'structured_llm';
   parameters: {
     side?: 'left' | 'right';
-    direction?: 'left' | 'right' | 'up' | 'down' | 'center';
+    direction?: 'left' | 'right' | 'up' | 'down' | 'center' | 'forward' | 'backward';
     targetColor?: string;
     targetType?: string;
     destinationColor?: string;
     destinationType?: string;
     coordinates?: [number, number, number];
+    navWaypointId?: string;
+    stepDistanceMeters?: number;
   };
   reason?: string;
 }
@@ -55,12 +63,25 @@ export interface ValidationResult {
 }
 
 export interface PlannedAction {
-  kind: 'apply_pose' | 'play_clip' | 'pick_and_place' | 'step_to' | 'stop' | 'reset';
+  kind:
+    | 'apply_pose'
+    | 'play_clip'
+    | 'pick_and_place'
+    | 'step_to'
+    | 'step_relative'
+    | 'turn_by'
+    | 'navigate_astar'
+    | 'stop'
+    | 'reset';
   label: string;
   clipId?: string;
   targetPose?: PoseMap;
   targetCoordinates?: [number, number, number];
   stepTarget?: [number, number];
+  stepDistanceMeters?: number;
+  turnDeltaRad?: number;
+  navWaypointId?: string;
+  navWaypoints?: Array<{ x: number; z: number }>;
   ikErrorMeters?: number;
   targetObjectId?: string;
   destinationContainerId?: string;
@@ -111,7 +132,22 @@ const StructuredLlmActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('step_to'),
     label: z.string().min(1).max(80),
-    stepTarget: z.tuple([z.number().min(-2.2).max(2.2), z.number().min(-2.2).max(2.2)]),
+    stepTarget: z.tuple([z.number().min(-2.4).max(2.4), z.number().min(-2.4).max(2.4)]),
+  }),
+  z.object({
+    kind: z.literal('step_relative'),
+    label: z.string().min(1).max(80),
+    stepDistanceMeters: z.number().min(-1.5).max(1.5),
+  }),
+  z.object({
+    kind: z.literal('turn_by'),
+    label: z.string().min(1).max(80),
+    turnDeltaRad: z.number().min(-Math.PI).max(Math.PI),
+  }),
+  z.object({
+    kind: z.literal('navigate_astar'),
+    label: z.string().min(1).max(80),
+    navWaypointId: z.string().min(1).max(48),
   }),
   z.object({
     kind: z.literal('apply_pose'),
@@ -203,6 +239,39 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
 
   if (/\b(stand upright|stand up|stand straight|zero pose)\b/.test(norm)) {
     return { rawCommand, intent: 'stand_upright', confidenceMode: 'deterministic_rule', parameters: {} };
+  }
+
+  // MK-04 Navigation Waypoints: "go to workstation two", "return to the charging station", "go to storage rack"
+  if (/\b(workstation\s*(2|two)|calibration\s*bay)\b/.test(norm)) {
+    return { rawCommand, intent: 'navigate_waypoint', confidenceMode: 'deterministic_rule', parameters: { navWaypointId: 'workstation_2' } };
+  }
+  if (/\b(workstation\s*(1|one)|workbench)\b/.test(norm) && /\b(go|move|navigate|walk|head)\b/.test(norm)) {
+    return { rawCommand, intent: 'navigate_waypoint', confidenceMode: 'deterministic_rule', parameters: { navWaypointId: 'workstation_1' } };
+  }
+  if (/\b(charging\s*station|charger|dock)\b/.test(norm)) {
+    return { rawCommand, intent: 'navigate_waypoint', confidenceMode: 'deterministic_rule', parameters: { navWaypointId: 'charging_station' } };
+  }
+  if (/\b(storage\s*rack|rack)\b/.test(norm) && /\b(go|move|navigate|walk|head)\b/.test(norm)) {
+    return { rawCommand, intent: 'navigate_waypoint', confidenceMode: 'deterministic_rule', parameters: { navWaypointId: 'storage_rack' } };
+  }
+  if (/\b(return home|go home)\b/.test(norm)) {
+    return { rawCommand, intent: 'navigate_waypoint', confidenceMode: 'deterministic_rule', parameters: { navWaypointId: 'home' } };
+  }
+
+  // MK-04 Locomotion: "walk forward", "walk backward", "turn left", "turn right"
+  if (/\b(walk|step)\b.*\b(forward|ahead)\b/.test(norm)) {
+    return { rawCommand, intent: 'walk_direction', confidenceMode: 'deterministic_rule', parameters: { direction: 'forward', stepDistanceMeters: 0.45 } };
+  }
+  if (/\b(walk|step)\b.*\b(back|backward|backwards)\b/.test(norm)) {
+    return { rawCommand, intent: 'walk_direction', confidenceMode: 'deterministic_rule', parameters: { direction: 'backward', stepDistanceMeters: -0.45 } };
+  }
+  if (/\bturn\b/.test(norm) && !/\bhead\b/.test(norm) && (norm.includes('left') || norm.includes('right'))) {
+    return {
+      rawCommand,
+      intent: 'turn_direction',
+      confidenceMode: 'deterministic_rule',
+      parameters: { direction: norm.includes('left') ? 'left' : 'right' },
+    };
   }
 
   // Pick & Place compound intent: "pick up the red cube and place it in the container"
@@ -392,6 +461,14 @@ export function splitMissionCommands(rawInput: string): string[] {
   const trimmed = rawInput.trim();
   if (!trimmed) return [];
   const lower = trimmed.toLowerCase();
+  if (/\b(autonomous\s*(pick|mission)|run\s*autonomous\s*mission)\b/.test(lower)) {
+    return [
+      'Go to workstation one',
+      'Look at the red cube',
+      'Pick up the red cube and place it in the container',
+      'Return to the starting position',
+    ];
+  }
   // Keep "pick up X and place it in the container" unified as one pick_and_place intent
   if (/\b(pick|grab|take|lift)\b/.test(lower) && /\b(place|put|drop)\b/.test(lower)) {
     return [trimmed];
@@ -741,6 +818,73 @@ export function planMissionCommand(
       },
       status: 'executed',
       message: `Queued validated manipulation mission: pick "${obj.name}" and place inside "${bin.name}".`,
+    };
+  }
+
+  if (intent.intent === 'walk_direction') {
+    const dist = intent.parameters.stepDistanceMeters ?? (intent.parameters.direction === 'backward' ? -0.45 : 0.45);
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 6.0 },
+      plan: {
+        kind: 'step_relative',
+        label: dist >= 0 ? 'Walk Forward (+0.45 m)' : 'Walk Backward (-0.45 m)',
+        stepDistanceMeters: dist,
+      },
+      status: 'executed',
+      message: `Planned controlled ${dist >= 0 ? 'forward' : 'backward'} gait (${Math.abs(dist).toFixed(2)} m).`,
+    };
+  }
+
+  if (intent.intent === 'turn_direction') {
+    const delta = intent.parameters.direction === 'right' ? -Math.PI / 2 : Math.PI / 2;
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 5.0 },
+      plan: {
+        kind: 'turn_by',
+        label: intent.parameters.direction === 'right' ? 'Turn Right 90°' : 'Turn Left 90°',
+        turnDeltaRad: delta,
+      },
+      status: 'executed',
+      message: `Planned turn-in-place alternating footsteps (${intent.parameters.direction === 'right' ? '-90°' : '+90°'}).`,
+    };
+  }
+
+  if (intent.intent === 'navigate_waypoint') {
+    const wpId = intent.parameters.navWaypointId ?? 'home';
+    const wp = NAV_WAYPOINTS[wpId] ?? NAV_WAYPOINTS.home!;
+    const st = useSteppingStore.getState();
+    const env = useUiStore.getState().environment;
+    const obstacles = buildObstacleMap(env, sceneObjects);
+    const astar = planAStarPath({ x: st.currentX, z: st.currentZ }, { x: wp.x, z: wp.z }, obstacles);
+
+    if (!astar.success) {
+      return {
+        intent,
+        validation: {
+          valid: false,
+          errors: [astar.blockedReason ?? 'A* navigation path blocked.'],
+          warnings: [],
+          maxExecutionSeconds: 10.0,
+        },
+        plan: null,
+        status: 'rejected',
+        message: astar.blockedReason ?? `Cannot navigate to ${wp.label}: obstacle detected.`,
+      };
+    }
+
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 14.0 },
+      plan: {
+        kind: 'navigate_astar',
+        label: `Navigate → ${wp.label}`,
+        navWaypointId: wp.id,
+        navWaypoints: astar.waypoints,
+      },
+      status: 'executed',
+      message: `Planned collision-free A* path to ${wp.label} (${astar.waypoints.length} waypoints, ${astar.totalDistanceM.toFixed(2)} m).`,
     };
   }
 

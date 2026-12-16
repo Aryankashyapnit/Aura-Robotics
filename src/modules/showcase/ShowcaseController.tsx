@@ -26,8 +26,8 @@ interface ShowcaseChapter {
 const CHAPTERS: ShowcaseChapter[] = [
   {
     id: 'intro',
-    title: '01 · AURA MK-02 Introduction',
-    subtitle: 'Conceptual 1.75 m · 65 kg · 35-DOF sculpted titanium-white humanoid platform',
+    title: '01 · AURA MK-04 Autonomous Humanoid',
+    subtitle: 'Conceptual 1.75 m · 65 kg · 35-DOF sculpted humanoid with MuJoCo, A* Nav & Voice AI',
     startSec: 0,
     endSec: 3.0,
   },
@@ -61,8 +61,8 @@ const CHAPTERS: ShowcaseChapter[] = [
   },
   {
     id: 'vision',
-    title: '06 · First-Person Head Optics',
-    subtitle: 'Head-mounted RGB camera with simulated ground-truth 3D bounding box projection',
+    title: '06 · First-Person Head Optics & Pixel CV',
+    subtitle: 'Head-mounted RGB camera with Ground-Truth OBB projection & chromatic RGB pixel CV',
     startSec: 19.0,
     endSec: 22.5,
   },

@@ -1,24 +1,39 @@
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, OctagonAlert, RotateCcw, Send, ShieldX } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Mic,
+  MicOff,
+  OctagonAlert,
+  Play,
+  RotateCcw,
+  Send,
+  ShieldX,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useMissionExecutorStore } from '@/robotics/mission/missionExecutor';
 import { validateStructuredLlmAction } from '@/robotics/mission/commandPipeline';
 import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
+import {
+  isSpeechRecognitionSupported,
+  speakStatus,
+  startVoiceRecognition,
+} from '@/services/voiceControl';
 import { ActionButton, SectionHeader, StatRow } from '@/components/ui/EngineeringControls';
 
 const QUICK_COMMANDS = [
+  'Walk forward',
+  'Turn left',
+  'Go to workstation two',
   'Pick up the red cube and place it in the container',
+  'Return to the charging station',
   'Look at the red cube',
-  'Move toward the target',
   'Return to the starting position',
-  'Raise your right hand',
-  'Look left',
-  'Wave',
   'Squat',
   'Sit on the bench',
-  'Stand upright',
-  'Reach toward the red cube',
-  'Return to neutral position',
+  'Wave',
   'Stop',
   'Reset simulation',
 ];
@@ -27,6 +42,11 @@ export function MissionControlModule() {
   const [input, setInput] = useState('');
   const [llmSchemaInput, setLlmSchemaInput] = useState('');
   const [schemaValidationMsg, setSchemaValidationMsg] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState(true);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const stopVoiceRef = useRef<(() => void) | null>(null);
+  const speechSupported = isSpeechRecognitionSupported();
 
   const taskState = useMissionExecutorStore((s) => s.taskState);
   const currentAction = useMissionExecutorStore((s) => s.currentAction);
@@ -44,8 +64,33 @@ export function MissionControlModule() {
   const handleSubmit = (cmdText: string) => {
     const trimmed = cmdText.trim();
     if (!trimmed) return;
-    submitCommand(trimmed);
+    const reports = submitCommand(trimmed);
+    if (reports[0]?.message) {
+      speakStatus(reports[0].message, voiceFeedback);
+    }
     setInput('');
+  };
+
+  const toggleVoice = () => {
+    if (listening) {
+      stopVoiceRef.current?.();
+      stopVoiceRef.current = null;
+      setListening(false);
+      return;
+    }
+    setVoiceError(null);
+    setListening(true);
+    stopVoiceRef.current = startVoiceRecognition(
+      (transcript) => {
+        setInput(transcript);
+        handleSubmit(transcript);
+      },
+      (errMsg) => setVoiceError(errMsg),
+      () => {
+        setListening(false);
+        stopVoiceRef.current = null;
+      },
+    );
   };
 
   return (
@@ -75,7 +120,39 @@ export function MissionControlModule() {
           <ActionButton type="submit" variant="primary" data-testid="mission-command-submit">
             <Send className="h-3.5 w-3.5" /> Run
           </ActionButton>
+          <ActionButton
+            type="button"
+            variant={listening ? 'danger' : 'secondary'}
+            data-testid="voice-mic-btn"
+            title={speechSupported ? 'Voice Command (Web Speech API)' : 'SpeechRecognition unavailable in this browser'}
+            onClick={toggleVoice}
+          >
+            {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </ActionButton>
+          <ActionButton
+            type="button"
+            data-testid="voice-tts-btn"
+            title={voiceFeedback ? 'Mute Spoken Feedback' : 'Enable Spoken Feedback'}
+            onClick={() => setVoiceFeedback((v) => !v)}
+          >
+            {voiceFeedback ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          </ActionButton>
         </form>
+
+        {voiceError && (
+          <div className="rounded border border-[#F5B942]/40 bg-[#F5B942]/10 px-2 py-1 text-[10px] text-[#F5B942]">
+            {voiceError}
+          </div>
+        )}
+
+        <ActionButton
+          variant="primary"
+          className="w-full"
+          data-testid="autonomous-mission-btn"
+          onClick={() => handleSubmit('Run autonomous mission')}
+        >
+          <Play className="h-3.5 w-3.5" /> Autonomous Pick-Place-Return Mission
+        </ActionButton>
 
         <div className="space-y-1">
           <div className="font-mono text-[10px] text-[#929BA5]">SUPPORTED MISSION COMMANDS</div>

@@ -2,7 +2,12 @@ import math
 
 from backend.api.server import get_rl_interface, get_state, health, reset_sim
 from backend.simulation.mujoco_runner import AuraSimulationRunner, JOINT_LIMITS, JOINT_IDS
-from backend.training.gym_env_stub import AuraHumanoidsGymEnv, AuraRlConfig, train_ppo_clipped_episodes
+from backend.training.gym_env_stub import (
+    AuraHumanoidsGymEnv,
+    AuraRlConfig,
+    load_policy_checkpoint,
+    train_ppo_clipped_episodes,
+)
 
 
 def test_mujoco_ground_contact_and_standing_balance():
@@ -40,8 +45,8 @@ def test_fastapi_backend_sync_endpoints():
     assert get_rl_interface()["status"] == "gymnasium_env_active"
 
 
-def test_gymnasium_tasks_and_ppo_training():
-    for task in ("standing_balance", "arm_reaching", "object_grasping"):
+def test_gymnasium_tasks_and_ppo_training(tmp_path):
+    for task in ("standing_balance", "controlled_stepping", "arm_reaching", "object_grasping"):
         env = AuraHumanoidsGymEnv(AuraRlConfig(task=task, max_steps=20))
         obs, _ = env.reset(seed=7)
         assert obs.shape == (len(JOINT_IDS) * 2 + 9,)
@@ -51,6 +56,13 @@ def test_gymnasium_tasks_and_ppo_training():
         assert isinstance(term, bool) and isinstance(trunc, bool)
         assert "ee_error_m" in info
 
-    curve = train_ppo_clipped_episodes("arm_reaching", epochs=3, rollouts_per_epoch=3, steps_per_ep=10)
+    ckpt_file = tmp_path / "test_ckpt.json"
+    curve = train_ppo_clipped_episodes(
+        "standing_balance", epochs=3, rollouts_per_epoch=3, steps_per_ep=10, checkpoint_path=str(ckpt_file)
+    )
     assert len(curve) == 3
     assert all(math.isfinite(row["mean_reward"]) for row in curve)
+    loaded = load_policy_checkpoint(str(ckpt_file))
+    assert loaded["task"] == "standing_balance"
+    assert loaded["epochs"] == 3
+    assert len(loaded["theta"]) == len(JOINT_IDS)
