@@ -14,6 +14,7 @@ export interface VisionSettings {
   height: number;
   mode: 'rgb' | 'depth';
   showGroundTruthBoxes: boolean;
+  showPixelCvBoxes: boolean;
   trackingTargetId: string | null;
 }
 
@@ -120,6 +121,7 @@ export const useUiStore = create<UiState>((set) => ({
     height: 300,
     mode: 'rgb',
     showGroundTruthBoxes: true,
+    showPixelCvBoxes: true,
     trackingTargetId: null,
   },
   showcaseActive: false,

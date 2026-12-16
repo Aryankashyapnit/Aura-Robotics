@@ -68,6 +68,8 @@ async def websocket_sim(websocket: WebSocket):
                 mtype = msg.get("type")
                 if mtype == "set_targets" and isinstance(msg.get("angles"), dict):
                     runner.set_targets(msg["angles"])
+                elif mtype == "set_balance" and isinstance(msg.get("enabled"), bool):
+                    runner.balance_enabled = msg["enabled"]
                 elif mtype == "reset":
                     runner.reset()
                 elif mtype == "step":

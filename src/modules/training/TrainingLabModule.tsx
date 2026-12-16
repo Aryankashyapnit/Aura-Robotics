@@ -16,6 +16,8 @@ import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
 import {
   buildFrontendIsaacLabConfigJson,
   runDeterministicTrainingEpisode,
+  runPolicyGradientTrainingDemo,
+  type RlTrainingSummary,
   type TrainingEpisodeResult,
   type TrainingTaskId,
 } from '@/robotics/training/trainingRunner';
@@ -30,6 +32,7 @@ const TASK_OPTIONS: { id: TrainingTaskId; label: string }[] = [
   { id: 'standing_balance', label: 'Maintain Standing Posture' },
   { id: 'reach_target', label: 'Reach Target' },
   { id: 'track_moving_target', label: 'Track Moving Target' },
+  { id: 'object_grasping', label: 'Object Grasping' },
   { id: 'manipulate_object', label: 'Manipulate Object' },
 ];
 
@@ -46,6 +49,7 @@ export function TrainingLabModule() {
   const [maxIterations, setMaxIterations] = useState(60);
   const [includeWaist, setIncludeWaist] = useState(true);
   const [lastEpisode, setLastEpisode] = useState<TrainingEpisodeResult | null>(null);
+  const [rlSummary, setRlSummary] = useState<RlTrainingSummary | null>(null);
 
   const runEpisode = () => {
     const ep = runDeterministicTrainingEpisode(selectedTask, {
@@ -159,7 +163,7 @@ export function TrainingLabModule() {
           ))}
         </select>
 
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <ActionButton
             variant="primary"
             className="flex-1"
@@ -167,6 +171,24 @@ export function TrainingLabModule() {
             data-testid="training-run-episode"
           >
             <Play className="h-3.5 w-3.5" /> Run Episode
+          </ActionButton>
+          <ActionButton
+            onClick={() => {
+              const summary = runPolicyGradientTrainingDemo(arm, target, 10, 6);
+              setRlSummary(summary);
+              setPose(summary.bestPose);
+              useTelemetryStore
+                .getState()
+                .logEvent(
+                  'success',
+                  'TRAINING',
+                  `RL Policy Optimization (10 epochs, 60 rollouts): final mean err ${summary.finalMeanErrorCm.toFixed(2)} cm, success ${summary.finalSuccessRatePct}%.`,
+                );
+            }}
+            data-testid="training-run-rl"
+            title="Run 10-epoch Advantage-Weighted Policy Gradient over FK rollouts"
+          >
+            <Play className="h-3.5 w-3.5" /> Train Policy
           </ActionButton>
           <ActionButton
             onClick={() => {
@@ -182,6 +204,38 @@ export function TrainingLabModule() {
             <Download className="h-3.5 w-3.5" /> Isaac Config
           </ActionButton>
         </div>
+
+        {rlSummary && (
+          <div className="space-y-1.5 border-t border-[#292F36] pt-2">
+            <SectionHeader title="RL Policy Rollouts (60 Episodes)" />
+            <StatRow label="Final Mean Error" value={`${rlSummary.finalMeanErrorCm.toFixed(2)} cm`} />
+            <StatRow label="Policy Success Rate" value={`${rlSummary.finalSuccessRatePct}%`} accent="green" />
+            <div className="h-28 w-full pt-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={rlSummary.epochs}>
+                  <CartesianGrid stroke="#292F36" strokeDasharray="3 3" />
+                  <XAxis dataKey="epoch" tick={{ fill: '#929BA5', fontSize: 9 }} />
+                  <YAxis tick={{ fill: '#929BA5', fontSize: 9 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#111418',
+                      borderColor: '#292F36',
+                      fontSize: '10px',
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="meanReward"
+                    stroke="#38BDF8"
+                    dot={false}
+                    strokeWidth={1.6}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
 
         {lastEpisode && (
           <div className="space-y-1.5 border-t border-[#292F36] pt-2">
@@ -203,7 +257,14 @@ export function TrainingLabModule() {
                       fontSize: '10px',
                     }}
                   />
-                  <Line type="monotone" dataKey="reward" stroke="#76E34D" dot={false} strokeWidth={1.6} />
+                  <Line
+                    type="monotone"
+                    dataKey="reward"
+                    stroke="#76E34D"
+                    dot={false}
+                    strokeWidth={1.6}
+                    isAnimationActive={false}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -329,7 +390,7 @@ export function TrainingLabModule() {
                     fontSize: '11px',
                   }}
                 />
-                <Bar dataKey="errorCm" fill="#76E34D" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="errorCm" fill="#76E34D" radius={[2, 2, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

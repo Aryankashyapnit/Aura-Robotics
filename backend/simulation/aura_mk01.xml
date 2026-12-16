@@ -4,18 +4,26 @@
 
   <default>
     <joint damping="3.0" armature="0.025" limited="true"/>
-    <geom friction="0.85 0.005 0.0001" condim="4" rgba="0.88 0.90 0.92 1"/>
+    <geom friction="0.95 0.01 0.0001" condim="4" solref="0.012 1.0" solimp="0.9 0.95 0.001" rgba="0.88 0.90 0.92 1"/>
+    <position forcerange="-180 180"/>
   </default>
 
   <worldbody>
     <light pos="0 -1.5 4" dir="0 0.3 -1" diffuse="0.95 0.95 0.95"/>
     <geom name="floor" type="plane" size="10 10 0.1" rgba="0.11 0.13 0.16 1"/>
 
-    <!-- Workbench table & calibration cube in Three.js-matched MuJoCo frame (-Y forward) -->
-    <body name="workbench_table" pos="0 -0.70 0.33">
-      <geom name="workbench_top" type="box" pos="0 0 0.305" size="0.43 0.21 0.025" rgba="0.18 0.21 0.25 1"/>
+    <!-- Ergonomic workbench table, calibration cube & hollow tote bin in MuJoCo (-Y forward) -->
+    <body name="workbench_table" pos="0 -0.56 0.37">
+      <geom name="workbench_top" type="box" pos="0 0 0.345" size="0.44 0.21 0.025" rgba="0.18 0.21 0.25 1"/>
     </body>
-    <body name="obj_red_cube" pos="-0.22 -0.50 0.705">
+    <body name="obj_target_bin" pos="0.08 -0.43 0.785">
+      <geom name="bin_floor" type="box" pos="0 0 -0.037" size="0.095 0.095 0.008" rgba="0.12 0.15 0.19 1"/>
+      <geom name="bin_wall_front" type="box" pos="0 -0.087 0" size="0.095 0.008 0.045" rgba="0.12 0.15 0.19 1"/>
+      <geom name="bin_wall_back" type="box" pos="0 0.087 0" size="0.095 0.008 0.045" rgba="0.12 0.15 0.19 1"/>
+      <geom name="bin_wall_left" type="box" pos="0.087 0 0" size="0.008 0.079 0.045" rgba="0.12 0.15 0.19 1"/>
+      <geom name="bin_wall_right" type="box" pos="-0.087 0 0" size="0.008 0.079 0.045" rgba="0.12 0.15 0.19 1"/>
+    </body>
+    <body name="obj_red_cube" pos="-0.20 -0.43 0.785">
       <freejoint name="cube_free"/>
       <geom name="red_cube_geom" type="box" size="0.045 0.045 0.045" mass="0.55" rgba="0.94 0.33 0.31 1"/>
     </body>

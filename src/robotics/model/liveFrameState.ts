@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { DetectedSceneObject, PoseMap, StabilityState } from '@/types/robotics';
+import type { ImagePixelDetection } from '@/robotics/sensors/imageObjectDetector';
 import { createNeutralPose } from '@/robotics/joints/jointConfig';
 import { computeForwardKinematics, computeStabilityState } from '@/robotics/kinematics/kinematics';
 
@@ -59,6 +60,7 @@ export interface LiveFrameState {
   measuredAngles: PoseMap;
   jointVelocities: PoseMap;
   rootPosition: [number, number, number];
+  locomotionPose: { x: number; z: number; yaw: number };
   seatedOnBench: boolean;
   unsupportedSit: boolean;
   endEffectors: {
@@ -86,8 +88,15 @@ export interface LiveFrameState {
     velocities: PoseMap;
     torques: PoseMap;
     footContacts?: { left: boolean; right: boolean };
+    footForcesN?: { left: number; right: number };
+    comWorld?: [number, number, number];
+    rootPosition?: [number, number, number];
+    rootQuaternion?: [number, number, number, number];
+    cubePosition?: [number, number, number];
+    fallDetected?: boolean;
   };
   headDetections: DetectedSceneObject[];
+  pixelDetections: ImagePixelDetection[];
   lastCapturedFrameDataUrl: string | null;
 }
 
@@ -99,6 +108,7 @@ export const liveFrameState: LiveFrameState = {
   measuredAngles: { ...initialPose },
   jointVelocities: Object.fromEntries(Object.keys(initialPose).map((k) => [k, 0])),
   rootPosition: [0, 0, 0],
+  locomotionPose: { x: 0, z: 0, yaw: 0 },
   seatedOnBench: false,
   unsupportedSit: false,
   endEffectors: initialFk.endEffectors,
@@ -120,5 +130,6 @@ export const liveFrameState: LiveFrameState = {
     torques: {},
   },
   headDetections: [],
+  pixelDetections: [],
   lastCapturedFrameDataUrl: null,
 };

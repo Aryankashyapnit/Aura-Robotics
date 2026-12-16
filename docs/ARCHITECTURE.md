@@ -22,8 +22,9 @@ aura-robotics/
 │   ├── simulation/mujoco_runner.py
 │   ├── simulation/aura_mk02.xml
 │   ├── simulation/aura_mk01.xml
+│   ├── tests/test_mujoco_backend.py # Pytest suite for MuJoCo physics & Gymnasium PPO
 │   └── training/
-│       ├── gym_env_stub.py
+│       ├── gym_env_stub.py     # AuraHumanoidsGymEnv (4 tasks) & PPO-clip trainer
 │       └── isaac_lab_config.py
 ├── src/
 │   ├── app/                    # WorkstationApp shell & module registry (hides chrome cleanly in Showcase Mode)
@@ -35,15 +36,19 @@ aura-robotics/
 │   ├── modules/                # Lazy-loaded panels + ShowcaseController (Overview, Studio, Anatomy, Motion, Physics, Vision, Mission Control, Training, Telemetry, Settings)
 │   ├── robotics/
 │   │   ├── joints/jointConfig.ts       # 35-DOF limits, defaults, clamping, mirroring, presets
-│   │   ├── kinematics/kinematics.ts    # Analytic FK, wrist-aligned DLS Arm IK, grounded Squat & Bench Sit solver, 2D Convex Hull, COM Stability
-│   │   ├── manipulation/manipulationController.ts # Collision-checked 5-waypoint pick-and-place + Rapier grasp lock & bin bounds verification
+│   │   ├── kinematics/
+│   │   │   ├── kinematics.ts           # Analytic FK, wrist-aligned DLS Arm IK, grounded Squat & Bench Sit, Balance Trim, COM Stability
+│   │   │   └── steppingController.ts   # Alternating stance/swing leg IK controlled stepping controller
+│   │   ├── manipulation/manipulationController.ts # Collision-checked 5-waypoint pick-and-place + slip monitor & bin bounds verification
 │   │   ├── mission/
 │   │   │   ├── commandPipeline.ts      # Deterministic NL parser -> scene validator -> Zod LLM schema guard
-│   │   │   └── missionExecutor.ts      # Queued autonomous task state machine + Retry/Stop
+│   │   │   └── missionExecutor.ts      # Queued autonomous task state machine + fall-guard + 1x recovery retry
 │   │   ├── model/                      # Robot specs (73 parts), procedural PBR maps, liveFrameState, RobotRigController
 │   │   ├── motion/motionPresets.ts     # 10 keyframed motion clips & evaluator
-│   │   ├── sensors/visionPerception.ts # Frustum culling & oriented 3D bounding box (OBB) projection
-│   │   └── training/trainingRunner.ts  # Deterministic episode evaluation & Isaac Lab schema exporter
+│   │   ├── sensors/
+│   │   │   ├── visionPerception.ts     # Frustum culling & oriented 3D bounding box (OBB) projection
+│   │   │   └── imageObjectDetector.ts  # Chromatic connected-component RGB pixel segmentation detector
+│   │   └── training/trainingRunner.ts  # Deterministic episode evaluation, PPO-clip rollout & Isaac Lab schema exporter
 │   ├── services/               # IndexedDB persistence + Zod v2 validation, CSV export, WS bridge client
 │   ├── stores/                 # Zustand stores decoupled from per-frame updates
 │   ├── types/robotics.ts       # Domain TypeScript contracts

@@ -12,7 +12,12 @@ export interface BackendStateMessage {
   velocities?: PoseMap;
   torques?: PoseMap;
   footContacts?: { left: boolean; right: boolean };
+  footForcesN?: { left: number; right: number };
   comWorld?: [number, number, number];
+  rootPosition?: [number, number, number];
+  rootQuaternion?: [number, number, number, number];
+  cubePosition?: [number, number, number];
+  fallDetected?: boolean;
 }
 
 export type BridgeListener = (msg: BackendStateMessage) => void;

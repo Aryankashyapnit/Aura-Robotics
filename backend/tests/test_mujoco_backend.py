@@ -1,0 +1,56 @@
+import math
+
+from backend.api.server import get_rl_interface, get_state, health, reset_sim
+from backend.simulation.mujoco_runner import AuraSimulationRunner, JOINT_LIMITS, JOINT_IDS
+from backend.training.gym_env_stub import AuraHumanoidsGymEnv, AuraRlConfig, train_ppo_clipped_episodes
+
+
+def test_mujoco_ground_contact_and_standing_balance():
+    runner = AuraSimulationRunner()
+    runner.reset()
+    for _ in range(60):
+        runner.step(1.0 / 60.0)
+    payload = runner.get_state_payload(physics_hz=60)
+    assert payload["engine"] == "mujoco"
+    assert payload["jointCount"] == 35
+    assert payload["footContacts"]["left"] is True
+    assert payload["footContacts"]["right"] is True
+    assert payload["footForcesN"]["left"] > 50.0
+    assert payload["footForcesN"]["right"] > 50.0
+    assert payload["fallDetected"] is False
+
+
+def test_mujoco_joint_limits_clamped():
+    runner = AuraSimulationRunner()
+    runner.reset()
+    runner.set_targets({"j_r_elbow_pitch": 5.0, "j_l_knee_pitch": -5.0})
+    assert math.isclose(runner.targets["j_r_elbow_pitch"], JOINT_LIMITS["j_r_elbow_pitch"][1], rel_tol=1e-5)
+    assert math.isclose(runner.targets["j_l_knee_pitch"], JOINT_LIMITS["j_l_knee_pitch"][0], rel_tol=1e-5)
+
+
+def test_fastapi_backend_sync_endpoints():
+    h = health()
+    assert h["status"] == "ok"
+    assert h["joint_count"] == len(JOINT_IDS)
+
+    rst = reset_sim()
+    assert "rootPosition" in rst
+    assert "rootQuaternion" in rst
+    assert get_state()["jointCount"] == len(JOINT_IDS)
+    assert get_rl_interface()["status"] == "gymnasium_env_active"
+
+
+def test_gymnasium_tasks_and_ppo_training():
+    for task in ("standing_balance", "arm_reaching", "object_grasping"):
+        env = AuraHumanoidsGymEnv(AuraRlConfig(task=task, max_steps=20))
+        obs, _ = env.reset(seed=7)
+        assert obs.shape == (len(JOINT_IDS) * 2 + 9,)
+        obs2, reward, term, trunc, info = env.step([0.0] * len(JOINT_IDS))
+        assert obs2.shape == obs.shape
+        assert math.isfinite(reward)
+        assert isinstance(term, bool) and isinstance(trunc, bool)
+        assert "ee_error_m" in info
+
+    curve = train_ppo_clipped_episodes("arm_reaching", epochs=3, rollouts_per_epoch=3, steps_per_ep=10)
+    assert len(curve) == 3
+    assert all(math.isfinite(row["mean_reward"]) for row in curve)

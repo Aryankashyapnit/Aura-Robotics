@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { planMissionCommand, splitMissionCommands, type CommandExecutionReport, type PlannedAction } from '@/robotics/mission/commandPipeline';
 import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
-import { getLivePlaygroundObjects } from '@/robotics/model/liveFrameState';
+import { useSteppingStore } from '@/robotics/kinematics/steppingController';
+import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
@@ -22,6 +23,7 @@ export interface MissionQueueItem {
   plan: PlannedAction;
   status: 'queued' | 'running' | 'succeeded' | 'failed';
   error?: string;
+  recoveryAttempts?: number;
 }
 
 interface MissionExecutorState {
@@ -81,6 +83,12 @@ function dispatchActionImmediate(plan: PlannedAction): void {
     useManipulationStore
       .getState()
       .startPickAndPlace(plan.targetObjectId, plan.destinationContainerId, plan.arm);
+    return;
+  }
+  if (plan.kind === 'step_to' && plan.stepTarget) {
+    useSteppingStore
+      .getState()
+      .startStepTo(plan.stepTarget[0], plan.stepTarget[1], plan.label);
   }
 }
 
@@ -98,6 +106,7 @@ export const useMissionExecutorStore = create<MissionExecutorState>((set, get) =
 
   stopMissionQueue: () => {
     useManipulationStore.getState().cancelManipulation(true);
+    useSteppingStore.getState().stopStepping(true);
     useSimulationStore.getState().emergencyStop();
     set((s) => ({
       taskState: 'STOPPED',
@@ -208,12 +217,18 @@ export function stepMissionQueueFrame(dt: number): void {
   if (st.taskState !== 'EXECUTING' && st.taskState !== 'VERIFYING') return;
 
   const sim = useSimulationStore.getState();
-  if (sim.emergencyStopped) {
+  if (sim.emergencyStopped || liveFrameState.dynamicFallDetected) {
     moduleStepElapsedSec = 0;
+    if (liveFrameState.dynamicFallDetected) {
+      useSimulationStore.getState().emergencyStop();
+      useTelemetryStore.getState().logEvent('error', 'MISSION', 'Fall detected — halted mission via safety E-Stop.');
+    }
     st._setInternal({
       taskState: 'STOPPED',
-      currentAction: 'Halted by E-Stop',
-      failureReason: 'Emergency Stop engaged during execution.',
+      currentAction: liveFrameState.dynamicFallDetected ? 'Halted by Fall Guard' : 'Halted by E-Stop',
+      failureReason: liveFrameState.dynamicFallDetected
+        ? 'Robot fall detected during mission execution; reset simulation before resuming.'
+        : 'Emergency Stop engaged during execution.',
       progressPct: 0,
     });
     return;
@@ -237,7 +252,32 @@ export function stepMissionQueueFrame(dt: number): void {
     if (m.phase === 'succeeded') {
       stepDone = true;
     } else if (m.phase === 'failed' || m.phase === 'stopped') {
+      if (m.phase === 'failed' && (currentItem.recoveryAttempts ?? 0) < 1) {
+        moduleStepElapsedSec = 0;
+        const updated = st.queue.map((item, idx) =>
+          idx === runningIdx ? { ...item, recoveryAttempts: (item.recoveryAttempts ?? 0) + 1 } : item,
+        );
+        useRobotStore.getState().resetToNeutral();
+        dispatchActionImmediate(currentItem.plan);
+        useTelemetryStore
+          .getState()
+          .logEvent('warn', 'MISSION', `Recovery triggered for "${currentItem.plan.label}": retrying with fresh scene coordinates.`);
+        st._setInternal({
+          currentAction: `Recovering & retrying: ${currentItem.plan.label}`,
+          queue: updated,
+        });
+        return;
+      }
       stepFailed = m.failureReason ?? 'Manipulation failed verification.';
+    }
+  } else if (currentItem.plan.kind === 'step_to') {
+    const stepSt = useSteppingStore.getState();
+    if (stepSt.phase === 'settled') {
+      stepDone = true;
+    } else if (stepSt.phase === 'stopped') {
+      stepFailed = 'Controlled stepping was interrupted.';
+    } else {
+      subProgress = Math.min(92, elapsed * 25);
     }
   } else if (currentItem.plan.kind === 'play_clip') {
     if (!sim.isClipPlaying && elapsed > 0.2) {

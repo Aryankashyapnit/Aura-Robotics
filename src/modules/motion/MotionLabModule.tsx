@@ -13,7 +13,12 @@ import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
 import { evaluateMotionClip } from '@/robotics/motion/motionPresets';
-import { solveArmInverseKinematics, solveLegSquatIk } from '@/robotics/kinematics/kinematics';
+import {
+  computeStandingBalanceTrimPose,
+  solveArmInverseKinematics,
+  solveLegSquatIk,
+} from '@/robotics/kinematics/kinematics';
+import { useSteppingStore } from '@/robotics/kinematics/steppingController';
 import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
 import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
 import { triggerTextDownload } from '@/services/telemetryExport';
@@ -51,6 +56,7 @@ export function MotionLabModule() {
   const recName = recNameState[0];
   const setRecName = recNameState[1];
   const [squatDepthCm, setSquatDepthCm] = useState(0);
+  const stepping = useSteppingStore();
   const manip = useManipulationStore();
   const playgroundObjects = useSimulationStore((s) => s.playgroundObjects);
   const [pickObjId, setPickObjId] = useState('obj_red_cube');
@@ -259,6 +265,42 @@ export function MotionLabModule() {
         <div className="text-[10px] text-[#929BA5]">
           Solves bilateral hip/knee/ankle flexion while anchoring soles at <span className="font-mono text-[#76E34D]">Y = 0.000 m</span>.
         </div>
+      </div>
+
+      {/* Controlled Stepping & Standing Balance */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
+        <SectionHeader title="Controlled Stepping & Balance" />
+        <div className="grid grid-cols-3 gap-1.5">
+          <ActionButton
+            onClick={() => stepping.startStepTo(stepping.currentX, stepping.currentZ + 0.36)}
+            data-testid="step-forward-btn"
+          >
+            Step +0.36m
+          </ActionButton>
+          <ActionButton
+            onClick={() => stepping.returnToStart()}
+            data-testid="step-origin-btn"
+          >
+            Return Origin
+          </ActionButton>
+          <ActionButton
+            onClick={() => {
+              if (simulationMode !== 'kinematic') setSimulationMode('kinematic');
+              const balanced = computeStandingBalanceTrimPose(useRobotStore.getState().targetAngles);
+              setPose(balanced);
+              useTelemetryStore.getState().logEvent('info', 'BALANCE', 'Applied closed-loop standing balance trim.');
+            }}
+            data-testid="balance-trim-btn"
+          >
+            Balance Trim
+          </ActionButton>
+        </div>
+        <StatRow
+          label="Stepping"
+          value={`${stepping.phase.toUpperCase()} (${stepping.stepsCompleted} steps)`}
+          accent={stepping.phase === 'stepping' ? 'amber' : 'default'}
+        />
+        <div className="text-[10px] text-[#929BA5]">{stepping.currentAction}</div>
       </div>
 
       {/* Physical Object Manipulation (IK + Finger Grasp + Bin Verification) */}

@@ -663,3 +663,22 @@ export function computeStabilityState(
   const fk = computeForwardKinematics(pose, rootPosition, rootQuaternion);
   return computeStabilityFromLinks(fk.linkTransforms, contactOverrides);
 }
+
+/**
+ * Closed-loop standing balance trim: iteratively adjusts waist/ankle pitch & roll so horizontal
+ * COM projects cleanly inside the bilateral foot support polygon (~[0.00, 0.025] m).
+ */
+export function computeStandingBalanceTrimPose(initialPose: PoseMap, iterations = 10): PoseMap {
+  const pose: PoseMap = { ...initialPose };
+  for (let i = 0; i < iterations; i++) {
+    const st = computeStabilityState(pose);
+    const errX = st.comGroundProjection[0];
+    const errZ = st.comGroundProjection[1] - 0.025;
+    if (Math.hypot(errX, errZ) < 0.004 && st.isStaticallyStable) break;
+    pose['j_waist_pitch'] = clampJointAngle('j_waist_pitch', (pose['j_waist_pitch'] ?? 0) - errZ * 0.9);
+    pose['j_l_ankle_pitch'] = clampJointAngle('j_l_ankle_pitch', (pose['j_l_ankle_pitch'] ?? 0) - errZ * 0.55);
+    pose['j_r_ankle_pitch'] = clampJointAngle('j_r_ankle_pitch', (pose['j_r_ankle_pitch'] ?? 0) - errZ * 0.55);
+    pose['j_waist_roll'] = clampJointAngle('j_waist_roll', (pose['j_waist_roll'] ?? 0) - errX * 0.7);
+  }
+  return pose;
+}

@@ -13,7 +13,7 @@ import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
 import { backendBridge } from '@/services/backendBridge';
-import { liveFrameState } from '@/robotics/model/liveFrameState';
+import { liveFrameState, liveObjectPositions } from '@/robotics/model/liveFrameState';
 import type { ModuleId } from '@/types/robotics';
 
 const OverviewModule = lazy(() =>
@@ -114,8 +114,20 @@ export function WorkstationApp() {
         velocities: msg.velocities ?? {},
         torques: msg.torques ?? {},
         footContacts: msg.footContacts,
+        footForcesN: msg.footForcesN,
+        comWorld: msg.comWorld,
+        rootPosition: msg.rootPosition,
+        rootQuaternion: msg.rootQuaternion,
+        cubePosition: msg.cubePosition,
+        fallDetected: msg.fallDetected,
       };
       liveFrameState.physicsHz = msg.physicsHz;
+      if (msg.cubePosition) {
+        liveObjectPositions['obj_red_cube'] = msg.cubePosition;
+      }
+      if (typeof msg.fallDetected === 'boolean') {
+        liveFrameState.dynamicFallDetected = msg.fallDetected;
+      }
       if (useSimulationStore.getState().backendEngine !== 'mujoco_ws' && msg.engine) {
         useSimulationStore.getState().setBackendEngine('mujoco_ws');
       }

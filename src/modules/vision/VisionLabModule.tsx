@@ -7,6 +7,7 @@ import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useUiStore } from '@/stores/useUiStore';
 import { ActionButton, CompactSlider, SectionHeader } from '@/components/ui/EngineeringControls';
 import type { DetectedSceneObject } from '@/types/robotics';
+import type { ImagePixelDetection } from '@/robotics/sensors/imageObjectDetector';
 
 export function VisionLabModule() {
   const vision = useUiStore((s) => s.vision);
@@ -20,6 +21,7 @@ export function VisionLabModule() {
 
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [detections, setDetections] = useState<DetectedSceneObject[]>([]);
+  const [pixelDetections, setPixelDetections] = useState<ImagePixelDetection[]>([]);
 
   useEffect(() => {
     registerVisionFrameConsumer((offscreen) => {
@@ -34,6 +36,7 @@ export function VisionLabModule() {
         ctx.drawImage(offscreen, 0, 0);
       }
       setDetections([...liveFrameState.headDetections]);
+      setPixelDetections([...liveFrameState.pixelDetections]);
     });
     return () => registerVisionFrameConsumer(null);
   }, []);
@@ -92,6 +95,25 @@ export function VisionLabModule() {
                 </div>
               );
             })}
+
+          {vision.showPixelCvBoxes &&
+            vision.mode === 'rgb' &&
+            pixelDetections.map((cv) => (
+              <div
+                key={cv.id}
+                style={{
+                  left: `${cv.bbox2d[0] * 100}%`,
+                  top: `${cv.bbox2d[1] * 100}%`,
+                  width: `${cv.bbox2d[2] * 100}%`,
+                  height: `${cv.bbox2d[3] * 100}%`,
+                }}
+                className="pointer-events-none absolute border border-dashed border-[#38BDF8] bg-[#38BDF8]/10"
+              >
+                <span className="absolute -bottom-3.5 right-0 whitespace-nowrap rounded bg-[#090B0D]/92 px-1 font-mono text-[8px] text-[#38BDF8]">
+                  CV: {cv.colorClass.toUpperCase()} ({cv.pixelArea}px²)
+                </span>
+              </div>
+            ))}
 
           <div className="pointer-events-none absolute bottom-1 right-1 rounded bg-[#090B0D]/80 px-1.5 py-0.5 font-mono text-[9px] text-[#929BA5]">
             {vision.mode === 'depth'
@@ -222,6 +244,16 @@ export function VisionLabModule() {
           Show Simulated Ground-Truth Bounding Boxes
         </label>
 
+        <label className="flex items-center gap-2 text-[11px] text-[#929BA5] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={vision.showPixelCvBoxes}
+            onChange={(e) => setVision({ showPixelCvBoxes: e.target.checked })}
+            className="accent-[#38BDF8]"
+          />
+          Show Image Pixel CV Detector (RGB Segmentation)
+        </label>
+
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
           <span className="inline-flex items-center gap-1 text-[#929BA5]">
             <Crosshair className="h-3 w-3 text-[#76E34D]" /> Track Target
@@ -242,6 +274,33 @@ export function VisionLabModule() {
               ))}
           </select>
         </div>
+      </div>
+
+      {/* Image-Based Pixel CV Detections */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-1.5">
+        <SectionHeader title={`Image Pixel CV Detections (${pixelDetections.length})`} />
+        <p className="text-[10px] text-[#929BA5]">
+          Segmented directly from rendered RGB camera pixels (chromatic connected components, zero scene metadata or fabricated confidence scores).
+        </p>
+        {pixelDetections.length === 0 ? (
+          <div className="text-[11px] text-[#929BA5]">
+            {vision.mode === 'depth'
+              ? 'Switch to RGB Feed for chromatic pixel segmentation.'
+              : 'No chromatic blobs above threshold in camera frame.'}
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {pixelDetections.map((cv) => (
+              <div
+                key={cv.id}
+                className="flex items-center justify-between rounded border border-[#292F36]/70 bg-[#111418] px-2 py-1 text-[11px]"
+              >
+                <span className="text-[#F2F4F5]">{cv.label}</span>
+                <span className="font-mono text-[#38BDF8]">{cv.pixelArea} px²</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Scene Objects in View */}

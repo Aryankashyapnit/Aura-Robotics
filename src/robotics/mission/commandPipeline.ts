@@ -27,6 +27,8 @@ export type MissionIntentType =
   | 'reset_simulation'
   | 'squat'
   | 'sit'
+  | 'move_toward'
+  | 'return_start'
   | 'unsupported';
 
 export interface ParsedIntent {
@@ -53,11 +55,12 @@ export interface ValidationResult {
 }
 
 export interface PlannedAction {
-  kind: 'apply_pose' | 'play_clip' | 'pick_and_place' | 'stop' | 'reset';
+  kind: 'apply_pose' | 'play_clip' | 'pick_and_place' | 'step_to' | 'stop' | 'reset';
   label: string;
   clipId?: string;
   targetPose?: PoseMap;
   targetCoordinates?: [number, number, number];
+  stepTarget?: [number, number];
   ikErrorMeters?: number;
   targetObjectId?: string;
   destinationContainerId?: string;
@@ -104,6 +107,11 @@ const StructuredLlmActionSchema = z.discriminatedUnion('kind', [
     targetObjectId: z.string().min(1).max(64),
     destinationContainerId: z.string().min(1).max(64),
     arm: z.enum(['left', 'right']).optional(),
+  }),
+  z.object({
+    kind: z.literal('step_to'),
+    label: z.string().min(1).max(80),
+    stepTarget: z.tuple([z.number().min(-2.2).max(2.2), z.number().min(-2.2).max(2.2)]),
   }),
   z.object({
     kind: z.literal('apply_pose'),
@@ -170,6 +178,23 @@ export function parseNaturalLanguageCommand(input: string): ParsedIntent {
 
   if (/\b(reset simulation|reset sim|reset all|reboot sim)\b/.test(norm)) {
     return { rawCommand, intent: 'reset_simulation', confidenceMode: 'deterministic_rule', parameters: {} };
+  }
+
+  if (/\b(return to starting|return to the starting|return to start|return to origin|go back to start)\b/.test(norm)) {
+    return { rawCommand, intent: 'return_start', confidenceMode: 'deterministic_rule', parameters: {} };
+  }
+
+  if (/\b(move toward|walk toward|step toward|step forward|approach the target)\b/.test(norm)) {
+    const objSpec = extractColorAndType(norm);
+    return {
+      rawCommand,
+      intent: 'move_toward',
+      confidenceMode: 'deterministic_rule',
+      parameters: {
+        targetColor: objSpec.color,
+        targetType: objSpec.type,
+      },
+    };
   }
 
   if (/\b(neutral|home pose|ready pose|return to neutral|default pose)\b/.test(norm)) {
@@ -575,6 +600,41 @@ export function planMissionCommand(
       },
       status: 'executed',
       message: `Oriented head optics toward ${matched.name} at [${matched.position.map((v) => v.toFixed(2)).join(', ')}].`,
+    };
+  }
+
+  if (intent.intent === 'return_start') {
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 8.0 },
+      plan: {
+        kind: 'step_to',
+        label: 'Return to Starting Position [0, 0]',
+        stepTarget: [0, 0],
+      },
+      status: 'executed',
+      message: 'Planned controlled bipedal stepping trajectory back to starting origin [0.00, 0.00] m.',
+    };
+  }
+
+  if (intent.intent === 'move_toward') {
+    const matched = findSceneMatch(
+      sceneObjects,
+      intent.parameters.targetColor,
+      intent.parameters.targetType,
+    );
+    const stepX = matched ? Math.max(-1.6, Math.min(1.6, matched.position[0] * 0.5)) : 0.0;
+    const stepZ = matched ? Math.max(0.0, Math.min(1.6, matched.position[2] - 0.52)) : 0.32;
+    return {
+      intent,
+      validation: { valid: true, errors: [], warnings: [], maxExecutionSeconds: 8.0 },
+      plan: {
+        kind: 'step_to',
+        label: matched ? `Step Toward ${matched.name}` : 'Step Toward Target [0.00, 0.32]',
+        stepTarget: [stepX, stepZ],
+      },
+      status: 'executed',
+      message: `Planned collision-cleared controlled stepping to [${stepX.toFixed(2)}, ${stepZ.toFixed(2)}] m.`,
     };
   }
 

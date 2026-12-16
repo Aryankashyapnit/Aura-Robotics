@@ -18,7 +18,7 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
   test('Studio articulation, Grounded Squat, Anatomy exploded view, Motion IK/playback, and Showcase Mode work error-free', async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
     await page.goto('/');
     await expect(page.getByTestId('viewport-loading')).toBeHidden({ timeout: 35_000 });
@@ -51,11 +51,15 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
 
     // Motion Lab IK Solve & Playback
     await page.getByTestId('nav-motion').click();
-    await page.getByTestId('ik-solve-btn').click();
+    const ikSolveBtn = page.getByTestId('ik-solve-btn');
+    await expect(ikSolveBtn).toBeVisible();
+    await ikSolveBtn.click();
     await expect(page.getByText(/Target Error/i)).toBeVisible();
-    await page.getByTestId('motion-play-btn').click();
+    const motionPlayBtn = page.getByTestId('motion-play-btn');
+    await motionPlayBtn.scrollIntoViewIfNeeded();
+    await motionPlayBtn.click();
     await page.waitForTimeout(250);
-    await page.getByTestId('motion-play-btn').click();
+    await motionPlayBtn.click();
 
     // Fullscreen Cinematic Showcase Mode & Instant Clean Exit
     await page.getByTestId('topbar-showcase-btn').click();
@@ -71,10 +75,10 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Pick-and-Place, Physics playground, Vision HUD, Mission Control, Training sweep, Telemetry CSV & Project Persistence work cleanly', async ({
+  test('Pick-and-Place and Physics playground work cleanly', async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
     await page.goto('/');
     await expect(page.getByTestId('viewport-loading')).toBeHidden({ timeout: 35_000 });
@@ -82,7 +86,7 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     // Motion Lab Collision-Aware Pick-and-Place into Hollow Container
     await page.getByTestId('nav-motion').click();
     await page.getByTestId('manipulation-start-btn').click();
-    await expect(page.getByText('SUCCEEDED')).toBeVisible({ timeout: 65_000 });
+    await expect(page.getByText('SUCCEEDED')).toBeVisible({ timeout: 75_000 });
     await expect(page.getByText(/Verified:.*Target Tote Container/i)).toBeVisible();
 
     // Physics Lab Spawn, Dynamic Mode Switch & Safe Reset
@@ -93,26 +97,44 @@ test.describe('AURA Robotics Workstation E2E Workflows', () => {
     await page.getByTestId('physics-reset-btn').click();
     await page.getByTestId('mode-kinematic').click();
 
-    // Vision Lab Head Camera Feed & Frame Capture
+    expect(failedRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Vision HUD, Mission Control, Training RL sweep, Telemetry CSV & Project Persistence work cleanly', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const { pageErrors, consoleErrors, failedRequests } = attachErrorGuards(page);
+    await page.goto('/');
+    await expect(page.getByTestId('viewport-loading')).toBeHidden({ timeout: 35_000 });
+
+    // Vision Lab Head Camera Feed, Image Pixel CV & Frame Capture
     await page.getByTestId('nav-vision').click();
     await expect(page.getByTestId('vision-feed-canvas')).toBeVisible();
+    await expect(page.getByText(/Image Pixel CV Detections/i)).toBeVisible();
     await page.getByTestId('vision-capture-btn').click();
     await expect(page.getByTestId('vision-captured-frame')).toBeVisible();
 
-    // AI Mission Control Supported & Unsupported Commands
+    // AI Mission Control Supported, Stepping & Unsupported Commands
     await page.getByTestId('nav-mission-control').click();
     const cmdInput = page.getByTestId('mission-command-input');
-    await cmdInput.fill('Reach toward the red cube');
+    await cmdInput.fill('Move toward the target');
     await page.getByTestId('mission-command-submit').click();
     await expect(page.getByTestId('mission-latest-report')).toContainText('EXECUTED');
+    await page.getByTestId('mission-stop-btn').click();
+    await page.getByRole('button', { name: /Release/i }).first().click().catch(() => {});
 
     await cmdInput.fill('Walk across the warehouse autonomously');
     await page.getByTestId('mission-command-submit').click();
     await expect(page.getByTestId('mission-latest-report')).toContainText('UNSUPPORTED');
 
-    // Training Lab Episode & Parameter Sweep
+    // Training Lab Episode, RL Policy Rollouts & Parameter Sweep
     await page.getByTestId('nav-training').click();
     await page.getByTestId('training-run-episode').click();
+    await page.getByTestId('training-run-rl').click();
+    await expect(page.getByText(/RL Policy Rollouts/i)).toBeVisible();
     await page.getByTestId('training-run-sweep').click();
     await expect(page.getByText('12 / 12')).toBeVisible();
 

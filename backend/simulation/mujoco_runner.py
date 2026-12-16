@@ -1,12 +1,13 @@
 """
-Optional MuJoCo 35-DOF simulation runner for AURA MK-02.
-Uses native `mujoco` with calibrated RK4 substeps when installed; falls back cleanly
-to a clamped deterministic Python kinematic integrator (`python_kinematic`) otherwise.
+Optional MuJoCo 35-DOF simulation runner for AURA MK-03.
+Uses native `mujoco` with calibrated RK4 substeps, touch contact forces,
+floating-base root synchronization, standing balance control, and fall detection;
+falls back cleanly to a clamped deterministic Python kinematic integrator otherwise.
 """
 
 import math
 import os
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Tuple
 from backend.controllers.pd_controller import JointPDController
 
 try:
@@ -59,16 +60,35 @@ JOINT_LIMITS: Dict[str, Tuple[float, float]] = {
 
 JOINT_IDS = list(JOINT_LIMITS.keys())
 
+NEUTRAL_POSE: Dict[str, float] = {
+    **{jid: 0.0 for jid in JOINT_IDS},
+    "j_l_shoulder_pitch": -6 * DEG,
+    "j_l_shoulder_roll": 7 * DEG,
+    "j_l_elbow_pitch": -14 * DEG,
+    "j_r_shoulder_pitch": -6 * DEG,
+    "j_r_shoulder_roll": -7 * DEG,
+    "j_r_elbow_pitch": -14 * DEG,
+}
+
+
+def _mjcf_quat_to_threejs(wxyz: Tuple[float, float, float, float]) -> List[float]:
+    """Converts MuJoCo Z-up (w, x, y, z) body quaternion into Three.js Y-up (x, y, z, w)."""
+    w, x, y, z = wxyz
+    # Rotation -90 deg around X maps MuJoCo (X, Y, Z) -> Three.js (X, Z, -Y):
+    # q_three = q_rx(-90) * q_mjcf * q_rx(+90) == [x, z, -y, w]
+    return [float(x), float(z), float(-y), float(w)]
+
 
 class AuraSimulationRunner:
     def __init__(self) -> None:
         self.sim_time: float = 0.0
-        self.targets: Dict[str, float] = {jid: 0.0 for jid in JOINT_IDS}
-        self.angles: Dict[str, float] = {jid: 0.0 for jid in JOINT_IDS}
+        self.targets: Dict[str, float] = dict(NEUTRAL_POSE)
+        self.angles: Dict[str, float] = dict(NEUTRAL_POSE)
         self.velocities: Dict[str, float] = {jid: 0.0 for jid in JOINT_IDS}
         self.torques: Dict[str, float] = {jid: 0.0 for jid in JOINT_IDS}
         self.pd = JointPDController()
         self.engine = "mujoco" if HAS_MUJOCO else "python_kinematic"
+        self.balance_enabled: bool = True
 
         self.model = None
         self.data = None
@@ -79,19 +99,33 @@ class AuraSimulationRunner:
         if HAS_MUJOCO and os.path.exists(mjcf_path):
             self.model = mujoco.MjModel.from_xml_path(mjcf_path)
             self.data = mujoco.MjData(self.model)
+            self.reset()
 
     def _clamp(self, jid: str, val: float) -> float:
         lo, hi = JOINT_LIMITS[jid]
         return max(lo, min(hi, float(val)))
 
+    def _apply_initial_qpos(self) -> None:
+        if self.model is None or self.data is None:
+            return
+        for jid, val in NEUTRAL_POSE.items():
+            jid_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, jid)
+            if jid_idx >= 0:
+                self.data.qpos[self.model.jnt_qposadr[jid_idx]] = val
+            act_name = f"act_{jid[2:]}" if jid.startswith("j_") else jid
+            act_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, act_name)
+            if act_idx >= 0:
+                self.data.ctrl[act_idx] = val
+
     def reset(self) -> Dict[str, Any]:
         self.sim_time = 0.0
-        self.targets = {jid: 0.0 for jid in JOINT_IDS}
-        self.angles = {jid: 0.0 for jid in JOINT_IDS}
+        self.targets = dict(NEUTRAL_POSE)
+        self.angles = dict(NEUTRAL_POSE)
         self.velocities = {jid: 0.0 for jid in JOINT_IDS}
         self.torques = {jid: 0.0 for jid in JOINT_IDS}
         if self.model is not None and self.data is not None:
             mujoco.mj_resetData(self.model, self.data)
+            self._apply_initial_qpos()
             mujoco.mj_forward(self.model, self.data)
         return self.get_state_payload(physics_hz=60)
 
@@ -104,15 +138,34 @@ class AuraSimulationRunner:
         safe_dt = max(1e-4, min(0.05, dt))
         self.sim_time += safe_dt
         if self.model is not None and self.data is not None:
-            for jid in JOINT_IDS:
-                act_name = f"act_{jid[2:]}" if jid.startswith("j_") else jid
-                act_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, act_name)
-                if act_idx >= 0:
-                    self.data.ctrl[act_idx] = self.targets.get(jid, 0.0)
             model_dt = max(1e-4, float(self.model.opt.timestep))
             n_substeps = max(1, round(safe_dt / model_dt))
+
             for _ in range(n_substeps):
+                # Optional active standing balance feedback trim on ankles/hips
+                ankle_pitch_trim = 0.0
+                ankle_roll_trim = 0.0
+                if self.balance_enabled:
+                    pelvis_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "link_pelvis")
+                    if pelvis_id >= 0:
+                        com_mj = self.data.subtree_com[pelvis_id]
+                        # In MJCF (-Y forward), com_mj[1] > 0 means COM shifted back, < -0.025 means shifted forward
+                        ankle_pitch_trim = max(-0.22, min(0.22, -1.6 * (float(com_mj[1]) + 0.02)))
+                        ankle_roll_trim = max(-0.18, min(0.18, -1.4 * float(com_mj[0])))
+
+                for jid in JOINT_IDS:
+                    act_name = f"act_{jid[2:]}" if jid.startswith("j_") else jid
+                    act_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, act_name)
+                    if act_idx >= 0:
+                        tgt = self.targets.get(jid, 0.0)
+                        if jid in ("j_l_ankle_pitch", "j_r_ankle_pitch"):
+                            tgt = self._clamp(jid, tgt + ankle_pitch_trim)
+                        elif jid in ("j_l_ankle_roll", "j_r_ankle_roll"):
+                            tgt = self._clamp(jid, tgt + ankle_roll_trim)
+                        self.data.ctrl[act_idx] = tgt
+
                 mujoco.mj_step(self.model, self.data)
+
             for jid in JOINT_IDS:
                 jid_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, jid)
                 if jid_idx >= 0:
@@ -135,17 +188,49 @@ class AuraSimulationRunner:
 
     def get_state_payload(self, physics_hz: int = 60) -> Dict[str, Any]:
         foot_contacts = {"left": True, "right": True}
+        foot_forces = {"left": 318.8, "right": 318.8}
         com_three = [0.0, 0.94, 0.01]
+        root_pos_offset = [0.0, 0.0, 0.0]
+        root_quat = [0.0, 0.0, 0.0, 1.0]
+        cube_three = [-0.20, 0.785, 0.43]
+        fall_detected = False
+
         if self.model is not None and self.data is not None:
-            l_sid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SENSOR, "l_foot_touch")
-            r_sid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SENSOR, "r_foot_touch")
-            if l_sid >= 0:
-                foot_contacts["left"] = float(self.data.sensordata[self.model.sensor_adr[l_sid]]) > 0.5
-            if r_sid >= 0:
-                foot_contacts["right"] = float(self.data.sensordata[self.model.sensor_adr[r_sid]]) > 0.5
-            # Map MJCF (X left, -Y forward, Z up) -> Three.js (X left, Y up, Z forward)
-            c = self.data.subtree_com[1] if self.model.nbody > 1 else [0.0, 0.0, 0.94]
-            com_three = [float(c[0]), float(c[2]), float(-c[1])]
+            l_geom = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "l_foot_geom")
+            r_geom = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "r_foot_geom")
+            lf_force = 0.0
+            rf_force = 0.0
+            import numpy as _np  # local lightweight import only when MuJoCo active
+
+            c_force = _np.zeros(6, dtype=_np.float64)
+            for ci in range(int(self.data.ncon)):
+                con = self.data.contact[ci]
+                if con.geom1 == l_geom or con.geom2 == l_geom:
+                    mujoco.mj_contactForce(self.model, self.data, ci, c_force)
+                    lf_force += abs(float(c_force[0]))
+                if con.geom1 == r_geom or con.geom2 == r_geom:
+                    mujoco.mj_contactForce(self.model, self.data, ci, c_force)
+                    rf_force += abs(float(c_force[0]))
+
+            foot_forces["left"] = round(lf_force, 2)
+            foot_forces["right"] = round(rf_force, 2)
+            foot_contacts["left"] = lf_force > 1.0
+            foot_contacts["right"] = rf_force > 1.0
+
+            pelvis_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "link_pelvis")
+            if pelvis_id >= 0:
+                p_mj = self.data.xpos[pelvis_id]
+                root_pos_offset = [float(p_mj[0]), float(p_mj[2] - 0.910), float(-p_mj[1])]
+                q_mj = self.data.xquat[pelvis_id]
+                root_quat = _mjcf_quat_to_threejs((q_mj[0], q_mj[1], q_mj[2], q_mj[3]))
+                c = self.data.subtree_com[pelvis_id]
+                com_three = [float(c[0]), float(c[2]), float(-c[1])]
+                fall_detected = float(p_mj[2]) < 0.48
+
+            cube_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obj_red_cube")
+            if cube_id >= 0:
+                cp = self.data.xpos[cube_id]
+                cube_three = [float(cp[0]), float(cp[2]), float(-cp[1])]
 
         return {
             "type": "joint_state",
@@ -157,5 +242,10 @@ class AuraSimulationRunner:
             "velocities": dict(self.velocities),
             "torques": dict(self.torques),
             "footContacts": foot_contacts,
+            "footForcesN": foot_forces,
             "comWorld": com_three,
+            "rootPosition": root_pos_offset,
+            "rootQuaternion": root_quat,
+            "cubePosition": cube_three,
+            "fallDetected": fall_detected,
         }

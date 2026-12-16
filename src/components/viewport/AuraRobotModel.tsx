@@ -5,6 +5,10 @@ import { JOINT_MAP, estimateJointPdTorqueNm } from '@/robotics/joints/jointConfi
 import { COMPONENT_MAP } from '@/robotics/model/robotSpec';
 import { RobotRigController } from '@/robotics/model/robotRigController';
 import { stepManipulationFrame } from '@/robotics/manipulation/manipulationController';
+import {
+  resetLocomotionToOrigin,
+  stepLocomotionFrame,
+} from '@/robotics/kinematics/steppingController';
 import { stepMissionQueueFrame } from '@/robotics/mission/missionExecutor';
 import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveFrameState';
 import { clampJointAngle } from '@/robotics/joints/jointConfig';
@@ -71,6 +75,12 @@ export function AuraRobotModel() {
   useEffect(() => {
     controller.applyQuality(quality);
   }, [controller, quality]);
+
+  useEffect(() => {
+    if (physicsResetNonce > 0) {
+      resetLocomotionToOrigin();
+    }
+  }, [physicsResetNonce]);
 
   useEffect(() => {
     if (simulationMode === 'kinematic') {
@@ -182,6 +192,7 @@ export function AuraRobotModel() {
       liveFrameState.physicsHz = 0;
     }
 
+    stepLocomotionFrame(dt);
     stepManipulationFrame(dt);
     stepMissionQueueFrame(dt);
 

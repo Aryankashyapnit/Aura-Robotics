@@ -444,6 +444,25 @@ export function stepManipulationFrame(dt: number): void {
       return;
     }
   } else if (st.phase === 'lifting') {
+    const carriedPos = liveObjectPositions[obj.id] ?? obj.position;
+    const carryDrift = Math.hypot(
+      carriedPos[0] - handEe[0],
+      carriedPos[1] - handEe[1],
+      carriedPos[2] - handEe[2],
+    );
+    if (elapsed > 0.2 && carryDrift > 0.20) {
+      liveGraspConstraint.active = false;
+      liveGraspConstraint.objectId = null;
+      modulePhaseElapsedSec = 0;
+      st.setManipulationPatch({
+        phase: 'failed',
+        phaseElapsedSec: 0,
+        progressPct: 0,
+        failureReason: `Grasp slip detected during lift (offset ${(carryDrift * 100).toFixed(1)} cm > 20.0 cm).`,
+        currentAction: 'Grasp slip detected',
+      });
+      return;
+    }
     if (elapsed >= 0.7) {
       transition('transferring', `Transferring ${obj.name} over ${bin.name}`, st.waypoints.aboveBin, true, bin.position);
       return;

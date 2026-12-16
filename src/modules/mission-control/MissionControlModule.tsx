@@ -9,6 +9,8 @@ import { ActionButton, SectionHeader, StatRow } from '@/components/ui/Engineerin
 const QUICK_COMMANDS = [
   'Pick up the red cube and place it in the container',
   'Look at the red cube',
+  'Move toward the target',
+  'Return to the starting position',
   'Raise your right hand',
   'Look left',
   'Wave',

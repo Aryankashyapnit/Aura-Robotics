@@ -8,6 +8,7 @@ import {
 } from '@/robotics/kinematics/kinematics';
 import { evaluateMotionClip } from '@/robotics/motion/motionPresets';
 import { computeSimulatedGroundTruthDetections } from '@/robotics/sensors/visionPerception';
+import { detectObjectsFromRgbPixels } from '@/robotics/sensors/imageObjectDetector';
 import { getAuraProceduralPbrMaps } from '@/robotics/model/pbrTextures';
 import {
   dynamicLinkMatrices,
@@ -215,6 +216,7 @@ export class RobotRigController {
 
   restoreKinematicLinkTransforms(): void {
     this.rootGroup.position.set(0, 0, 0);
+    this.rootGroup.quaternion.identity();
     for (const [linkId, linkObj] of Object.entries(this.linkNodes)) {
       const orig = this.originalLinkTrans[linkId];
       if (!orig) continue;
@@ -394,18 +396,29 @@ export class RobotRigController {
           node.rotation[jDef.axis] = val;
         }
       }
-      const grounded = solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects);
-      this.rootGroup.position.set(...grounded.rootPosition);
-      liveFrameState.rootPosition = [...grounded.rootPosition];
+      const bState = liveFrameState.backendState;
+      const rootPos: [number, number, number] =
+        bState.rootPosition ??
+        solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects).rootPosition;
+      const rootQuat: [number, number, number, number] = bState.rootQuaternion ?? [0, 0, 0, 1];
+      this.rootGroup.position.set(...rootPos);
+      this.rootGroup.quaternion.set(...rootQuat);
+      liveFrameState.rootPosition = [...rootPos];
       this.rootGroup.updateMatrixWorld(true);
-      const fk = computeForwardKinematics(liveFrameState.measuredAngles, grounded.rootPosition);
+      const fk = computeForwardKinematics(liveFrameState.measuredAngles, rootPos, rootQuat);
       liveFrameState.endEffectors = fk.endEffectors;
       liveFrameState.stability = computeStabilityState(
         liveFrameState.measuredAngles,
-        grounded.rootPosition,
-        [0, 0, 0, 1],
-        liveFrameState.backendState.footContacts,
+        rootPos,
+        rootQuat,
+        bState.footContacts,
       );
+      if (bState.footForcesN) {
+        for (const cp of liveFrameState.stability.contactPoints) {
+          cp.normalForceN =
+            cp.foot === 'left' ? bState.footForcesN.left : bState.footForcesN.right;
+        }
+      }
       this.updateLabelAnchor(selectedComponentId);
       return;
     }
@@ -453,13 +466,17 @@ export class RobotRigController {
           }
         }
 
-        // Ground-pinned root offset: lock Y directly to joint-smoothed sole height so soles stay at Y=0 during Squat,
+        // Ground-pinned root offset: lock Y directly to joint-smoothed sole height so soles stay at Y=0 during Squat/Stepping,
         // while smoothly lerping X/Z and seated bench alignment.
         const grounded = solveGroundedRootPose(liveFrameState.measuredAngles, playgroundObjects);
-        this.targetRootPos.set(...grounded.rootPosition);
+        const loco = liveFrameState.locomotionPose;
+        const desiredRootX = grounded.seatedOnBench ? grounded.rootPosition[0] : loco.x;
+        const desiredRootZ = grounded.seatedOnBench ? grounded.rootPosition[2] : loco.z;
+        this.targetRootPos.set(desiredRootX, grounded.rootPosition[1], desiredRootZ);
         const rootAlpha = 1 - Math.exp(-14 * safeDt);
         if (grounded.seatedOnBench) {
           this.rootGroup.position.lerp(this.targetRootPos, rootAlpha);
+          this.rootGroup.rotation.y = 0;
         } else {
           this.rootGroup.position.x = THREE.MathUtils.lerp(
             this.rootGroup.position.x,
@@ -472,6 +489,7 @@ export class RobotRigController {
             rootAlpha,
           );
           this.rootGroup.position.y = this.targetRootPos.y;
+          this.rootGroup.rotation.y = loco.yaw;
         }
         liveFrameState.seatedOnBench = grounded.seatedOnBench;
         liveFrameState.unsupportedSit = grounded.unsupportedSit;
@@ -482,11 +500,17 @@ export class RobotRigController {
         this.rootGroup.position.y,
         this.rootGroup.position.z,
       ];
+      const rq = this.rootGroup.quaternion;
+      const rootQuatArr: [number, number, number, number] = [rq.x, rq.y, rq.z, rq.w];
       liveFrameState.rootPosition = rootArr;
       this.rootGroup.updateMatrixWorld(true);
-      const fk = computeForwardKinematics(liveFrameState.measuredAngles, rootArr);
+      const fk = computeForwardKinematics(liveFrameState.measuredAngles, rootArr, rootQuatArr);
       liveFrameState.endEffectors = fk.endEffectors;
-      liveFrameState.stability = computeStabilityState(liveFrameState.measuredAngles, rootArr);
+      liveFrameState.stability = computeStabilityState(
+        liveFrameState.measuredAngles,
+        rootArr,
+        rootQuatArr,
+      );
       liveFrameState.kineticEnergyJ = 0;
       liveFrameState.potentialEnergyJ = 0;
       liveFrameState.dynamicFallDetected = false;
@@ -731,6 +755,8 @@ export class RobotRigController {
         img.data.set(pixels.subarray(srcOff, srcOff + width * 4), dstOff);
       }
       ctx.putImageData(img, 0, 0);
+      liveFrameState.pixelDetections =
+        mode === 'rgb' ? detectObjectsFromRgbPixels(img.data, width, height) : [];
       emitVisionFrame(outCanvas);
     }
 
