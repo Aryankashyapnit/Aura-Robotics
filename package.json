@@ -5,7 +5,9 @@
   "description": "AURA Robotics (AURA MK-01) — Interactive Humanoid Robotics Engineering Workstation",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-server.mjs",
+    "dev:restart": "node scripts/dev-server.mjs --restart",
+    "dev:raw": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
