@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download, Play, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Pause, Play, Square, Trash2 } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -22,6 +22,17 @@ import {
   type TrainingTaskId,
 } from '@/robotics/training/trainingRunner';
 import { triggerTextDownload } from '@/services/telemetryExport';
+import {
+  deploySb3Policy,
+  evaluateSb3Policy,
+  fetchSb3Status,
+  pauseSb3Training,
+  resumeSb3Training,
+  startSb3Training,
+  stopSb3Training,
+  type Sb3TaskId,
+  type Sb3TrainingStatus,
+} from '@/services/sb3Client';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
@@ -49,7 +60,52 @@ export function TrainingLabModule() {
   const [maxIterations, setMaxIterations] = useState(60);
   const [includeWaist, setIncludeWaist] = useState(true);
   const [lastEpisode, setLastEpisode] = useState<TrainingEpisodeResult | null>(null);
+  const backendStatus = useSimulationStore((s) => s.backendStatus);
   const [rlSummary, setRlSummary] = useState<RlTrainingSummary | null>(null);
+  const [sb3Task, setSb3Task] = useState<Sb3TaskId>('standing_balance');
+  const [sb3Timesteps, setSb3Timesteps] = useState(1024);
+  const [sb3Lr, setSb3Lr] = useState(0.0003);
+  const [sb3Batch, setSb3Batch] = useState(64);
+  const [sb3Seed, setSb3Seed] = useState(42);
+  const [sb3Status, setSb3Status] = useState<Sb3TrainingStatus | null>(null);
+  const [sb3Online, setSb3Online] = useState<boolean>(false);
+  const [sb3Notice, setSb3Notice] = useState<string | null>(null);
+
+  const pollSb3Status = async () => {
+    try {
+      const st = await fetchSb3Status();
+      setSb3Status(st);
+      setSb3Online(true);
+      setSb3Notice(null);
+    } catch {
+      setSb3Online(false);
+      setSb3Notice('Python SB3 server not reachable at http://127.0.0.1:8765');
+    }
+  };
+
+  useEffect(() => {
+    if (backendStatus !== 'connected' && !sb3Online) return;
+    let active = true;
+    const tick = async () => {
+      try {
+        const st = await fetchSb3Status();
+        if (!active) return;
+        setSb3Status(st);
+        setSb3Online(true);
+      } catch {
+        if (!active) return;
+        setSb3Online(false);
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 1500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [backendStatus, sb3Online]);
 
   const runEpisode = () => {
     const ep = runDeterministicTrainingEpisode(selectedTask, {
@@ -142,6 +198,184 @@ export function TrainingLabModule() {
 
   return (
     <div className="space-y-3">
+      {/* Python MuJoCo Stable-Baselines3 PPO Backend */}
+      <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
+        <SectionHeader
+          title="MuJoCo SB3 PPO Training"
+          right={
+            <div className="flex items-center gap-1.5">
+              {!sb3Online && (
+                <button
+                  type="button"
+                  data-testid="sb3-connect-btn"
+                  onClick={() => void pollSb3Status()}
+                  className="rounded border border-[#292F36] bg-[#111418] px-1.5 py-0.5 font-mono text-[9px] text-[#76E34D] hover:border-[#76E34D]/60"
+                >
+                  Connect
+                </button>
+              )}
+              <span className={`font-mono text-[10px] ${sb3Online ? 'text-[#76E34D]' : 'text-[#929BA5]'}`}>
+                {sb3Online ? sb3Status?.status.toUpperCase() ?? 'ONLINE' : 'OFFLINE'}
+              </span>
+            </div>
+          }
+        />
+        <select
+          aria-label="SB3 PPO Task"
+          value={sb3Task}
+          onChange={(e) => setSb3Task(e.target.value as Sb3TaskId)}
+          className="w-full rounded border border-[#292F36] bg-[#090B0D] px-2 py-1 text-[11px] text-[#F2F4F5]"
+        >
+          <option value="standing_balance">Standing Balance (30s MuJoCo)</option>
+          <option value="controlled_stepping">Walking / Controlled Stepping</option>
+          <option value="arm_reaching">Arm Reaching (Target Tracking)</option>
+          <option value="object_grasping">Object Grasping</option>
+        </select>
+
+        <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px] text-[#929BA5]">
+          <label className="flex flex-col gap-0.5">
+            <span>Steps</span>
+            <input
+              type="number"
+              min={128}
+              step={128}
+              value={sb3Timesteps}
+              onChange={(e) => setSb3Timesteps(Number(e.target.value) || 1024)}
+              className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-0.5 text-[#F2F4F5]"
+            />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span>Batch Size</span>
+            <input
+              type="number"
+              min={16}
+              step={16}
+              value={sb3Batch}
+              onChange={(e) => setSb3Batch(Number(e.target.value) || 64)}
+              className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-0.5 text-[#F2F4F5]"
+            />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span>LR</span>
+            <input
+              type="number"
+              step={0.0001}
+              value={sb3Lr}
+              onChange={(e) => setSb3Lr(Number(e.target.value) || 0.0003)}
+              className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-0.5 text-[#F2F4F5]"
+            />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span>Seed</span>
+            <input
+              type="number"
+              value={sb3Seed}
+              onChange={(e) => setSb3Seed(Number(e.target.value) || 42)}
+              className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-0.5 text-[#F2F4F5]"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          <ActionButton
+            variant="primary"
+            disabled={!sb3Online}
+            data-testid="sb3-start-btn"
+            onClick={async () => {
+              try {
+                const st = await startSb3Training({
+                  task: sb3Task,
+                  total_timesteps: sb3Timesteps,
+                  learning_rate: sb3Lr,
+                  batch_size: sb3Batch,
+                  seed: sb3Seed,
+                  max_steps: 128,
+                });
+                setSb3Status(st);
+                setSb3Notice(null);
+              } catch (e) {
+                setSb3Notice(String(e));
+              }
+            }}
+          >
+            <Play className="h-3 w-3" /> Start
+          </ActionButton>
+          <ActionButton
+            disabled={!sb3Online || sb3Status?.status !== 'training'}
+            onClick={async () => setSb3Status(await pauseSb3Training())}
+          >
+            <Pause className="h-3 w-3" /> Pause
+          </ActionButton>
+          <ActionButton
+            disabled={!sb3Online || sb3Status?.status !== 'paused'}
+            onClick={async () => setSb3Status(await resumeSb3Training())}
+          >
+            Resume
+          </ActionButton>
+          <ActionButton
+            variant="danger"
+            disabled={!sb3Online}
+            onClick={async () => setSb3Status(await stopSb3Training())}
+          >
+            <Square className="h-3 w-3" /> Stop
+          </ActionButton>
+          <ActionButton
+            disabled={!sb3Online}
+            onClick={async () => {
+              const res = await evaluateSb3Policy({ task: sb3Task, n_episodes: 3 });
+              setSb3Notice(
+                res.ok
+                  ? `Eval: reward=${res.evalMeanReward}, success=${Math.round((res.evalSuccessRate ?? 0) * 100)}%`
+                  : res.error ?? 'Eval failed',
+              );
+              setSb3Status(await fetchSb3Status());
+            }}
+          >
+            Eval
+          </ActionButton>
+          <ActionButton
+            disabled={!sb3Online}
+            onClick={async () => {
+              const res = await deploySb3Policy({ task: sb3Task });
+              setSb3Notice(res.ok ? `Deployed ${sb3Task} policy to MuJoCo` : res.error ?? 'Deploy failed');
+            }}
+          >
+            Deploy
+          </ActionButton>
+          <ActionButton
+            disabled={!sb3Status}
+            onClick={() => {
+              if (sb3Status) {
+                triggerTextDownload(
+                  `aura-sb3-${sb3Status.task}.json`,
+                  JSON.stringify(sb3Status, null, 2),
+                  'application/json',
+                );
+              }
+            }}
+          >
+            <Download className="h-3 w-3" />
+          </ActionButton>
+        </div>
+
+        {sb3Notice && <div className="text-[10px] text-[#76E34D]">{sb3Notice}</div>}
+        {!sb3Online && (
+          <div className="text-[10px] text-[#929BA5]">
+            Start Python backend (<code className="text-[#F2F4F5]">uvicorn backend.api.server:app --port 8765</code>) for live SB3 PPO runs.
+          </div>
+        )}
+        {sb3Status && (
+          <div className="space-y-0.5 border-t border-[#292F36] pt-1.5">
+            <StatRow label="Episodes / Steps" value={`${sb3Status.episodeCount} ep · ${sb3Status.timesteps}/${sb3Status.targetTimesteps}`} />
+            <StatRow label="Mean Reward / EpLen" value={`${sb3Status.meanReward} · ${sb3Status.meanEpLen}`} accent="green" />
+            <StatRow label="Falls / CPU / RAM" value={`${sb3Status.fallCount} · ${sb3Status.cpuPercent}% · ${sb3Status.ramMb}MB`} />
+            {sb3Status.evalSuccessRate !== null && (
+              <StatRow label="Eval Success Rate" value={`${Math.round(sb3Status.evalSuccessRate * 100)}%`} accent="green" />
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Deterministic Episode Execution & Learning Tasks */}
       <div className="rounded border border-[#292F36] bg-[#171B20] p-2.5 space-y-2">
         <SectionHeader title="Training Tasks & Episode Runner" />

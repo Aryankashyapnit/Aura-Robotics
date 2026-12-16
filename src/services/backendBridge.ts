@@ -18,6 +18,7 @@ export interface BackendStateMessage {
   rootQuaternion?: [number, number, number, number];
   cubePosition?: [number, number, number];
   fallDetected?: boolean;
+  operatingMode?: 'kinematic' | 'dynamic' | 'policy_execution';
 }
 
 export type BridgeListener = (msg: BackendStateMessage) => void;

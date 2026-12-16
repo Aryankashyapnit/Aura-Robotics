@@ -8,20 +8,22 @@ from backend.training.gym_env_stub import (
     load_policy_checkpoint,
     train_ppo_clipped_episodes,
 )
+from backend.training.sb3_trainer import SB3TrainingManager
 
 
 def test_mujoco_ground_contact_and_standing_balance():
     runner = AuraSimulationRunner()
     runner.reset()
-    for _ in range(60):
+    for _ in range(1800):  # Full 30.0 simulated seconds
         runner.step(1.0 / 60.0)
     payload = runner.get_state_payload(physics_hz=60)
     assert payload["engine"] == "mujoco"
     assert payload["jointCount"] == 35
     assert payload["footContacts"]["left"] is True
     assert payload["footContacts"]["right"] is True
-    assert payload["footForcesN"]["left"] > 50.0
-    assert payload["footForcesN"]["right"] > 50.0
+    assert payload["footForcesN"]["left"] > 200.0
+    assert payload["footForcesN"]["right"] > 200.0
+    assert abs(payload["rootPosition"][2]) < 0.05
     assert payload["fallDetected"] is False
 
 
@@ -66,3 +68,18 @@ def test_gymnasium_tasks_and_ppo_training(tmp_path):
     assert loaded["task"] == "standing_balance"
     assert loaded["epochs"] == 3
     assert len(loaded["theta"]) == len(JOINT_IDS)
+
+
+def test_sb3_ppo_train_evaluate_and_deploy():
+    import time
+    mgr = SB3TrainingManager()
+    mgr.start(task="standing_balance", total_timesteps=256, batch_size=32, max_steps=64)
+    while mgr.status == "training":
+        time.sleep(0.05)
+    assert mgr.status == "completed"
+    assert mgr.timesteps >= 256
+    assert mgr.checkpoint_path is not None
+    ev = mgr.evaluate(task="standing_balance", n_episodes=2, max_steps=64)
+    assert ev["ok"] is True
+    dep = mgr.deploy(task="standing_balance")
+    assert dep["ok"] is True

@@ -1,0 +1,11 @@
+{
+  "task": "arm_reaching",
+  "algorithm": "stable_baselines3_ppo",
+  "timesteps": 512,
+  "episodes": 6,
+  "mean_reward": -120.096,
+  "fall_count": 6,
+  "learning_rate": 0.0003,
+  "batch_size": 64,
+  "seed": 42
+}

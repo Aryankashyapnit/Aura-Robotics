@@ -1,0 +1,58 @@
+[
+  {
+    "controller": "MuJoCo Unassisted Baseline",
+    "standing_duration_s": 30.0,
+    "fall_rate": 0.0,
+    "walk_distance_m": 0.2344,
+    "vel_tracking_error_mps": 0.0,
+    "ee_accuracy_m": "N/A",
+    "task_success_rate": 1.0,
+    "sim_fps": 511.3
+  },
+  {
+    "controller": "MuJoCo Active PD Balance",
+    "standing_duration_s": 30.0,
+    "fall_rate": 0.0,
+    "walk_distance_m": 0.008,
+    "vel_tracking_error_mps": 0.0,
+    "ee_accuracy_m": "N/A",
+    "task_success_rate": 1.0,
+    "sim_fps": 529.2
+  },
+  {
+    "controller": "SB3 PPO (standing_balance)",
+    "standing_duration_s": 1.44,
+    "fall_rate": 0.0,
+    "walk_distance_m": 0.0,
+    "vel_tracking_error_mps": "N/A",
+    "ee_accuracy_m": 0.3286,
+    "task_success_rate": 1.0,
+    "eval_mean_reward": 167.617,
+    "train_wall_s": 3.87,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_standing_balance.zip"
+  },
+  {
+    "controller": "SB3 PPO (controlled_stepping)",
+    "standing_duration_s": 1.46,
+    "fall_rate": 0.0,
+    "walk_distance_m": 0.0,
+    "vel_tracking_error_mps": "N/A",
+    "ee_accuracy_m": 0.3313,
+    "task_success_rate": 1.0,
+    "eval_mean_reward": 256.188,
+    "train_wall_s": 2.11,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_controlled_stepping.zip"
+  },
+  {
+    "controller": "SB3 PPO (arm_reaching)",
+    "standing_duration_s": 1.52,
+    "fall_rate": 0.0,
+    "walk_distance_m": 0.0,
+    "vel_tracking_error_mps": "N/A",
+    "ee_accuracy_m": 0.336,
+    "task_success_rate": 0.0,
+    "eval_mean_reward": -121.08,
+    "train_wall_s": 2.42,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_arm_reaching.zip"
+  }
+]

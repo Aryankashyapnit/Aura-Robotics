@@ -1,0 +1,11 @@
+{
+  "task": "controlled_stepping",
+  "algorithm": "stable_baselines3_ppo",
+  "timesteps": 512,
+  "episodes": 7,
+  "mean_reward": 73.779,
+  "fall_count": 7,
+  "learning_rate": 0.0003,
+  "batch_size": 64,
+  "seed": 42
+}

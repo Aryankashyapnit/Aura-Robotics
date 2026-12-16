@@ -1,0 +1,6 @@
+checkpoint,controller,ee_accuracy_m,eval_mean_reward,fall_rate,sim_fps,standing_duration_s,task_success_rate,train_wall_s,vel_tracking_error_mps,walk_distance_m
+,MuJoCo Unassisted Baseline,N/A,,0.0,511.3,30.0,1.0,,0.0,0.2344
+,MuJoCo Active PD Balance,N/A,,0.0,529.2,30.0,1.0,,0.0,0.008
+D:\AURA ROBOTICS\backend\training\checkpoints\sb3_ppo_standing_balance.zip,SB3 PPO (standing_balance),0.3286,167.617,0.0,,1.44,1.0,3.87,N/A,0.0
+D:\AURA ROBOTICS\backend\training\checkpoints\sb3_ppo_controlled_stepping.zip,SB3 PPO (controlled_stepping),0.3313,256.188,0.0,,1.46,1.0,2.11,N/A,0.0
+D:\AURA ROBOTICS\backend\training\checkpoints\sb3_ppo_arm_reaching.zip,SB3 PPO (arm_reaching),0.336,-121.08,0.0,,1.52,0.0,2.42,N/A,0.0

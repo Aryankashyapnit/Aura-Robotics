@@ -142,16 +142,28 @@ class AuraSimulationRunner:
             n_substeps = max(1, round(safe_dt / model_dt))
 
             for _ in range(n_substeps):
-                # Optional active standing balance feedback trim on ankles/hips
+                # Active standing balance feedback trim relative to foot support center (negative feedback)
                 ankle_pitch_trim = 0.0
                 ankle_roll_trim = 0.0
+                hip_pitch_trim = 0.0
                 if self.balance_enabled:
                     pelvis_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "link_pelvis")
-                    if pelvis_id >= 0:
+                    l_geom = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "l_foot_geom")
+                    r_geom = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, "r_foot_geom")
+                    if pelvis_id >= 0 and l_geom >= 0 and r_geom >= 0:
                         com_mj = self.data.subtree_com[pelvis_id]
-                        # In MJCF (-Y forward), com_mj[1] > 0 means COM shifted back, < -0.025 means shifted forward
-                        ankle_pitch_trim = max(-0.22, min(0.22, -1.6 * (float(com_mj[1]) + 0.02)))
-                        ankle_roll_trim = max(-0.18, min(0.18, -1.4 * float(com_mj[0])))
+                        foot_cx = 0.5 * (float(self.data.geom_xpos[l_geom][0]) + float(self.data.geom_xpos[r_geom][0]))
+                        foot_cy = 0.5 * (float(self.data.geom_xpos[l_geom][1]) + float(self.data.geom_xpos[r_geom][1]))
+                        err_x = float(com_mj[0]) - foot_cx
+                        err_y = float(com_mj[1]) - foot_cy
+                        pelvis_vel = self.data.qvel[3:6]  # angular vel [wx, wy, wz]
+                        err_x = float(com_mj[0]) - foot_cx
+                        err_y = float(com_mj[1]) - (foot_cy + 0.017)
+                        pelvis_vel = self.data.qvel[3:6]  # angular vel [wx, wy, wz]
+                        # +X rotation pitches backward (+Y in MJCF); err_y < 0 (forward lean) -> positive trim
+                        ankle_pitch_trim = max(-0.22, min(0.22, -2.5 * err_y + 0.25 * float(pelvis_vel[0])))
+                        ankle_roll_trim = max(-0.18, min(0.18, 1.8 * err_x - 0.18 * float(pelvis_vel[1])))
+                        hip_pitch_trim = 0.0
 
                 for jid in JOINT_IDS:
                     act_name = f"act_{jid[2:]}" if jid.startswith("j_") else jid
@@ -162,6 +174,8 @@ class AuraSimulationRunner:
                             tgt = self._clamp(jid, tgt + ankle_pitch_trim)
                         elif jid in ("j_l_ankle_roll", "j_r_ankle_roll"):
                             tgt = self._clamp(jid, tgt + ankle_roll_trim)
+                        elif jid in ("j_l_hip_pitch", "j_r_hip_pitch"):
+                            tgt = self._clamp(jid, tgt + hip_pitch_trim)
                         self.data.ctrl[act_idx] = tgt
 
                 mujoco.mj_step(self.model, self.data)

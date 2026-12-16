@@ -146,6 +146,7 @@
     <touch name="r_foot_touch" site="r_foot_touch_site"/>
     <accelerometer name="pelvis_accel" site="pelvis_imu_site"/>
     <gyro name="pelvis_gyro" site="pelvis_imu_site"/>
+    <framequat name="torso_quat" objtype="body" objname="link_torso"/>
   </sensor>
 
   <actuator>
@@ -172,17 +173,17 @@
     <position name="act_r_wrist_roll" joint="j_r_wrist_roll" kp="24"/>
     <position name="act_r_fingers_curl" joint="j_r_fingers_curl" kp="14"/>
     <position name="act_r_thumb_curl" joint="j_r_thumb_curl" kp="12"/>
-    <position name="act_l_hip_yaw" joint="j_l_hip_yaw" kp="130"/>
-    <position name="act_l_hip_roll" joint="j_l_hip_roll" kp="150"/>
-    <position name="act_l_hip_pitch" joint="j_l_hip_pitch" kp="180"/>
-    <position name="act_l_knee_pitch" joint="j_l_knee_pitch" kp="180"/>
-    <position name="act_l_ankle_pitch" joint="j_l_ankle_pitch" kp="95"/>
-    <position name="act_l_ankle_roll" joint="j_l_ankle_roll" kp="80"/>
-    <position name="act_r_hip_yaw" joint="j_r_hip_yaw" kp="130"/>
-    <position name="act_r_hip_roll" joint="j_r_hip_roll" kp="150"/>
-    <position name="act_r_hip_pitch" joint="j_r_hip_pitch" kp="180"/>
-    <position name="act_r_knee_pitch" joint="j_r_knee_pitch" kp="180"/>
-    <position name="act_r_ankle_pitch" joint="j_r_ankle_pitch" kp="95"/>
-    <position name="act_r_ankle_roll" joint="j_r_ankle_roll" kp="80"/>
+    <position name="act_l_hip_yaw" joint="j_l_hip_yaw" kp="220" kv="22"/>
+    <position name="act_l_hip_roll" joint="j_l_hip_roll" kp="280" kv="28"/>
+    <position name="act_l_hip_pitch" joint="j_l_hip_pitch" kp="340" kv="34"/>
+    <position name="act_l_knee_pitch" joint="j_l_knee_pitch" kp="340" kv="34"/>
+    <position name="act_l_ankle_pitch" joint="j_l_ankle_pitch" kp="320" kv="32"/>
+    <position name="act_l_ankle_roll" joint="j_l_ankle_roll" kp="260" kv="26"/>
+    <position name="act_r_hip_yaw" joint="j_r_hip_yaw" kp="220" kv="22"/>
+    <position name="act_r_hip_roll" joint="j_r_hip_roll" kp="280" kv="28"/>
+    <position name="act_r_hip_pitch" joint="j_r_hip_pitch" kp="340" kv="34"/>
+    <position name="act_r_knee_pitch" joint="j_r_knee_pitch" kp="340" kv="34"/>
+    <position name="act_r_ankle_pitch" joint="j_r_ankle_pitch" kp="320" kv="32"/>
+    <position name="act_r_ankle_roll" joint="j_r_ankle_roll" kp="260" kv="26"/>
   </actuator>
 </mujoco>

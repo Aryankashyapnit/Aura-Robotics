@@ -44,6 +44,11 @@ class AuraRlConfig:
     max_steps: int = 200
     action_dim: int = len(JOINT_IDS)
     observation_dim: int = len(JOINT_IDS) * 2 + 9  # qpos + qvel + com(3) + ee(3) + target(3)
+    target_walk_vel_mps: float = 0.25
+    reward_weight_balance: float = 1.0
+    reward_weight_vel: float = 1.5
+    reward_weight_energy: float = 0.002
+    fall_penalty: float = 10.0
 
 
 _BaseEnv = gym.Env if HAS_GYM else object
@@ -156,14 +161,34 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
             contacts = st["footContacts"]
             both_feet = 1.0 if (contacts["left"] and contacts["right"]) else -0.5
             vel_pen = 0.01 * sum(abs(v) for v in st["velocities"].values())
-            reward = (1.2 if not fall else -10.0) + 0.5 * both_feet - 0.5 * abs(float(com[0])) - vel_pen
+            energy_pen = self.config.reward_weight_energy * sum(t * t for t in st["torques"].values()) * 0.01
+            reward = (
+                (1.2 * self.config.reward_weight_balance if not fall else -self.config.fall_penalty)
+                + 0.5 * both_feet
+                - 0.5 * abs(float(com[0]))
+                - vel_pen
+                - energy_pen
+            )
             is_success = not fall and contacts["left"] and contacts["right"] and truncated
         elif self.config.task == "controlled_stepping":
             contacts = st["footContacts"]
             root_pos = st.get("rootPosition", [0.0, 0.0, 0.0])
-            forward_progress = float(root_pos[2])
-            single_or_double_support = 0.8 if (contacts["left"] or contacts["right"]) else -1.0
-            reward = (1.0 if not fall else -10.0) + 2.5 * forward_progress + single_or_double_support - 0.4 * abs(float(com[0]))
+            fwd_vel = 0.0
+            if self.runner.data is not None:
+                # MJCF -Y is Three.js +Z forward
+                fwd_vel = float(-self.runner.data.qvel[1])
+            vel_err = abs(fwd_vel - self.config.target_walk_vel_mps)
+            vel_track = math.exp(-4.0 * vel_err * vel_err)
+            single_or_double = 0.6 if (contacts["left"] or contacts["right"]) else -1.0
+            energy_pen = self.config.reward_weight_energy * sum(t * t for t in st["torques"].values()) * 0.01
+            reward = (
+                (0.8 * self.config.reward_weight_balance if not fall else -self.config.fall_penalty)
+                + self.config.reward_weight_vel * vel_track
+                + 1.5 * float(root_pos[2])
+                + single_or_double
+                - 0.4 * abs(float(com[0]))
+                - energy_pen
+            )
             is_success = not fall and (contacts["left"] or contacts["right"]) and self.step_count >= 10
         elif self.config.task == "object_grasping":
             curl = abs(self.runner.angles.get("j_r_fingers_curl", 0.0))
