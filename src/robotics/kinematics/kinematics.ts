@@ -178,12 +178,27 @@ export interface IkSolveOptions {
   target: [number, number, number];
   initialPose: PoseMap;
   rootPosition?: [number, number, number];
+  rootYaw?: number;
   damping?: number;
   stepSize?: number;
   maxIterations?: number;
   toleranceMeters?: number;
   includeWaist?: boolean;
   wristAlignDown?: boolean;
+}
+
+/**
+ * Converts a 3D world-space coordinate into the robot's local body frame (origin [0, 0, 0], facing +Z).
+ */
+export function worldToRobotLocal(
+  world: [number, number, number],
+  loco: { x: number; z: number; yaw: number },
+): [number, number, number] {
+  const dx = world[0] - loco.x;
+  const dz = world[2] - loco.z;
+  const cos = Math.cos(loco.yaw);
+  const sin = Math.sin(loco.yaw);
+  return [dx * cos - dz * sin, world[1], dx * sin + dz * cos];
 }
 
 export interface IkSolveResult {
@@ -343,6 +358,7 @@ export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResul
     target,
     initialPose,
     rootPosition = [0, 0, 0],
+    rootYaw = 0,
     damping = 0.06,
     stepSize = 0.75,
     maxIterations = 60,
@@ -350,6 +366,7 @@ export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResul
     includeWaist = false,
     wristAlignDown = false,
   } = options;
+  const rootQuat: [number, number, number, number] = [0, Math.sin(rootYaw / 2), 0, Math.cos(rootYaw / 2)];
 
   const side = arm === 'left' ? 'l' : 'r';
   const activeJointIds = [
@@ -379,7 +396,7 @@ export function solveArmInverseKinematics(options: IkSolveOptions): IkSolveResul
   const lambdaSq = damping * damping;
 
   const getEE = (p: PoseMap): THREE.Vector3 => {
-    const fk = computeForwardKinematics(applyWristAlign(p), rootPosition);
+    const fk = computeForwardKinematics(applyWristAlign(p), rootPosition, rootQuat);
     return new THREE.Vector3(...(arm === 'left' ? fk.endEffectors.leftHand : fk.endEffectors.rightHand));
   };
 

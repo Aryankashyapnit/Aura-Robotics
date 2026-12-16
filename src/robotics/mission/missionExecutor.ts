@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import { clampJointAngle, clampPose } from '@/robotics/joints/jointConfig';
+import { worldToRobotLocal } from '@/robotics/kinematics/kinematics';
+import { NAV_WAYPOINTS, buildObstacleMap, planAStarPath } from '@/robotics/navigation/aStarPlanner';
 import { planMissionCommand, splitMissionCommands, type CommandExecutionReport, type PlannedAction } from '@/robotics/mission/commandPipeline';
 import { useManipulationStore } from '@/robotics/manipulation/manipulationController';
 import { useSteppingStore } from '@/robotics/kinematics/steppingController';
@@ -6,6 +9,7 @@ import { getLivePlaygroundObjects, liveFrameState } from '@/robotics/model/liveF
 import { useRobotStore } from '@/stores/useRobotStore';
 import { useSimulationStore } from '@/stores/useSimulationStore';
 import { useTelemetryStore } from '@/stores/useTelemetryStore';
+import { useUiStore } from '@/stores/useUiStore';
 
 export type MissionTaskState =
   | 'IDLE'
@@ -61,7 +65,24 @@ function dispatchActionImmediate(plan: PlannedAction): void {
   if (plan.kind === 'apply_pose' && plan.targetPose) {
     if (simState.emergencyStopped) simState.clearEmergencyStop();
     simState.setClipPlaying(false);
-    robotState.setPose(plan.targetPose);
+    let nextPose = plan.targetPose;
+    if (plan.targetCoordinates && plan.label.startsWith('Look at')) {
+      const stLoco = useSteppingStore.getState();
+      const localLook = worldToRobotLocal(plan.targetCoordinates, {
+        x: stLoco.currentX,
+        z: stLoco.currentZ,
+        yaw: stLoco.currentYaw,
+      });
+      const dx = localLook[0];
+      const dy = localLook[1] - 1.64;
+      const dz = Math.max(0.15, localLook[2] - 0.1);
+      nextPose = clampPose({
+        ...robotState.targetAngles,
+        j_neck_yaw: clampJointAngle('j_neck_yaw', Math.atan2(dx, dz)),
+        j_neck_pitch: clampJointAngle('j_neck_pitch', -Math.atan2(dy, dz) * 0.65),
+      });
+    }
+    robotState.setPose(nextPose);
     if (plan.targetCoordinates) {
       robotState.setIkConfig({
         target: plan.targetCoordinates,
@@ -88,7 +109,7 @@ function dispatchActionImmediate(plan: PlannedAction): void {
   if (plan.kind === 'step_to' && plan.stepTarget) {
     useSteppingStore
       .getState()
-      .startStepTo(plan.stepTarget[0], plan.stepTarget[1], plan.label);
+      .startStepTo(plan.stepTarget[0], plan.stepTarget[1], plan.label, false, plan.finalYaw ?? 0);
     return;
   }
   if (plan.kind === 'step_relative' && typeof plan.stepDistanceMeters === 'number') {
@@ -100,7 +121,20 @@ function dispatchActionImmediate(plan: PlannedAction): void {
     return;
   }
   if (plan.kind === 'navigate_astar' && plan.navWaypoints && plan.navWaypoints.length > 0) {
-    useSteppingStore.getState().startPath(plan.navWaypoints, plan.label);
+    const stLoco = useSteppingStore.getState();
+    const wp = plan.navWaypointId ? NAV_WAYPOINTS[plan.navWaypointId] : undefined;
+    if (wp) {
+      const obstacles = buildObstacleMap(
+        useUiStore.getState().environment,
+        getLivePlaygroundObjects(simState.playgroundObjects),
+      );
+      const replan = planAStarPath({ x: stLoco.currentX, z: stLoco.currentZ }, { x: wp.x, z: wp.z }, obstacles);
+      if (replan.success && replan.waypoints.length > 0) {
+        stLoco.startPath(replan.waypoints, plan.label, plan.finalYaw ?? wp.yaw);
+        return;
+      }
+    }
+    stLoco.startPath(plan.navWaypoints, plan.label, plan.finalYaw ?? null);
   }
 }
 

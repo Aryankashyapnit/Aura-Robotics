@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { create } from 'zustand';
 import { JOINT_MAP, clampJointAngle, createNeutralPose, deg } from '@/robotics/joints/jointConfig';
-import { computeForwardKinematics, solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
+import {
+  computeForwardKinematics,
+  solveArmInverseKinematics,
+  worldToRobotLocal,
+} from '@/robotics/kinematics/kinematics';
 import {
   getLivePlaygroundObjects,
   liveFrameState,
@@ -146,11 +150,13 @@ function solveAlignedReachPose(
   gripClosed: boolean,
   headLookAt: [number, number, number],
 ): { pose: PoseMap; errorMeters: number; converged: boolean } {
+  const loco = liveFrameState.locomotionPose;
   const res = solveArmInverseKinematics({
     arm,
     target,
     initialPose: basePose,
     rootPosition: liveFrameState.rootPosition,
+    rootYaw: loco.yaw,
     includeWaist: true,
     wristAlignDown: true,
     damping: 0.045,
@@ -164,10 +170,10 @@ function solveAlignedReachPose(
   const fingerCurl = gripClosed ? deg(68 * curlSign) : deg(4 * curlSign);
   const thumbCurl = gripClosed ? deg(50 * curlSign) : deg(4 * curlSign);
 
-  const headCam = liveFrameState.endEffectors.headCamera;
-  const dx = headLookAt[0] - headCam[0];
-  const dy = headLookAt[1] - headCam[1];
-  const dz = Math.max(0.15, headLookAt[2] - headCam[2]);
+  const localLook = worldToRobotLocal(headLookAt, loco);
+  const dx = localLook[0];
+  const dy = localLook[1] - 1.64;
+  const dz = Math.max(0.15, localLook[2] - 0.1);
   const neckYaw = clampJointAngle('j_neck_yaw', Math.atan2(dx, dz));
   const neckPitch = clampJointAngle('j_neck_pitch', THREE.MathUtils.clamp(-Math.atan2(dy, dz) * 0.65, -0.35, 0.55));
 
@@ -259,7 +265,23 @@ export const useManipulationStore = create<ManipulationState>((set) => ({
       return false;
     }
 
-    const arm: 'left' | 'right' = preferredArm ?? (obj.position[0] > 0.14 ? 'left' : 'right');
+    const loco = liveFrameState.locomotionPose;
+    const localObj = worldToRobotLocal(obj.position, loco);
+    const arm: 'left' | 'right' = preferredArm ?? (localObj[0] > 0.14 ? 'left' : 'right');
+    const shoulderX = arm === 'left' ? 0.225 : -0.225;
+    const distFromShoulder = Math.hypot(localObj[0] - shoulderX, localObj[1] - 1.4, localObj[2]);
+    if (distFromShoulder > 1.05) {
+      set({
+        phase: 'failed',
+        failureReason: `Target "${obj.name}" is out of arm reach (${distFromShoulder.toFixed(2)} m > 1.05 m). Navigate closer to the workbench first.`,
+        currentAction: 'Target out of reach',
+        verifiedInsideContainer: false,
+      });
+      useTelemetryStore
+        .getState()
+        .logEvent('warn', 'MANIPULATION', `Pick-and-place rejected: "${obj.name}" is ${distFromShoulder.toFixed(2)} m from shoulder.`);
+      return false;
+    }
     const objPos: [number, number, number] = [...obj.position];
     const binPos: [number, number, number] = [...bin.position];
 
@@ -544,7 +566,9 @@ export function getJointDefaultOrMeasured(jointId: string): number {
 }
 
 export function previewArmReachError(arm: 'left' | 'right', target: [number, number, number]): number {
-  const fk = computeForwardKinematics(liveFrameState.measuredAngles, liveFrameState.rootPosition);
+  const yaw = liveFrameState.locomotionPose.yaw;
+  const q: [number, number, number, number] = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+  const fk = computeForwardKinematics(liveFrameState.measuredAngles, liveFrameState.rootPosition, q);
   const ee = arm === 'left' ? fk.endEffectors.leftHand : fk.endEffectors.rightHand;
   return Math.hypot(ee[0] - target[0], ee[1] - target[1], ee[2] - target[2]);
 }

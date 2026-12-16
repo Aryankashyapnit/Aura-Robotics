@@ -8,10 +8,11 @@ import {
   createNeutralPose,
   deg,
 } from '@/robotics/joints/jointConfig';
-import { solveArmInverseKinematics } from '@/robotics/kinematics/kinematics';
+import { solveArmInverseKinematics, worldToRobotLocal } from '@/robotics/kinematics/kinematics';
 import { validateWaypointCollisionFree } from '@/robotics/manipulation/manipulationController';
 import { NAV_WAYPOINTS, buildObstacleMap, planAStarPath } from '@/robotics/navigation/aStarPlanner';
 import { useSteppingStore } from '@/robotics/kinematics/steppingController';
+import { liveFrameState } from '@/robotics/model/liveFrameState';
 import { useUiStore } from '@/stores/useUiStore';
 
 export type MissionIntentType =
@@ -82,6 +83,7 @@ export interface PlannedAction {
   turnDeltaRad?: number;
   navWaypointId?: string;
   navWaypoints?: Array<{ x: number; z: number }>;
+  finalYaw?: number;
   ikErrorMeters?: number;
   targetObjectId?: string;
   destinationContainerId?: string;
@@ -658,9 +660,10 @@ export function planMissionCommand(
         message: 'Could not orient camera: target object not found in active scene.',
       };
     }
-    const dx = matched.position[0];
-    const dy = matched.position[1] - 1.64;
-    const dz = Math.max(0.15, matched.position[2] - 0.1);
+    const localLook = worldToRobotLocal(matched.position, useSteppingStore.getState().currentX === 0 && useSteppingStore.getState().currentZ === 0 && useSteppingStore.getState().currentYaw === 0 ? { x: 0, z: 0, yaw: 0 } : { x: useSteppingStore.getState().currentX, z: useSteppingStore.getState().currentZ, yaw: useSteppingStore.getState().currentYaw });
+    const dx = localLook[0];
+    const dy = localLook[1] - 1.64;
+    const dz = Math.max(0.15, localLook[2] - 0.1);
     const nextPose = clampPose({
       ...currentPose,
       j_neck_yaw: clampJointAngle('j_neck_yaw', Math.atan2(dx, dz)),
@@ -882,6 +885,7 @@ export function planMissionCommand(
         label: `Navigate → ${wp.label}`,
         navWaypointId: wp.id,
         navWaypoints: astar.waypoints,
+        finalYaw: wp.yaw,
       },
       status: 'executed',
       message: `Planned collision-free A* path to ${wp.label} (${astar.waypoints.length} waypoints, ${astar.totalDistanceM.toFixed(2)} m).`,
@@ -935,11 +939,15 @@ export function planMissionCommand(
     };
   }
 
-  const shoulderOrigin: [number, number, number] = [intent.parameters.side === 'left' ? 0.225 : -0.225, 1.4, 0];
+  const stLoco = useSteppingStore.getState();
+  const loco = { x: stLoco.currentX, z: stLoco.currentZ, yaw: stLoco.currentYaw };
+  const localTarget = worldToRobotLocal(targetPos, loco);
+  const arm = intent.parameters.side ?? (localTarget[0] >= 0 ? 'left' : 'right');
+  const shoulderOriginLocal: [number, number, number] = [arm === 'left' ? 0.225 : -0.225, 1.4, 0];
   const distFromShoulder = Math.hypot(
-    targetPos[0] - shoulderOrigin[0],
-    targetPos[1] - shoulderOrigin[1],
-    targetPos[2] - shoulderOrigin[2],
+    localTarget[0] - shoulderOriginLocal[0],
+    localTarget[1] - shoulderOriginLocal[1],
+    localTarget[2] - shoulderOriginLocal[2],
   );
 
   if (targetPos[1] < 0.05 || distFromShoulder > MAX_WORKSPACE_RADIUS_M) {
@@ -959,20 +967,21 @@ export function planMissionCommand(
     };
   }
 
-  const arm = intent.parameters.side ?? (targetPos[0] >= 0 ? 'left' : 'right');
   const ik = solveArmInverseKinematics({
     arm,
     target: targetPos,
     initialPose: currentPose,
+    rootPosition: [loco.x, liveFrameState.rootPosition[1], loco.z],
+    rootYaw: loco.yaw,
     includeWaist: true,
     maxIterations: 80,
     damping: 0.05,
   });
 
-  const dx = targetPos[0];
-  const dz = Math.max(0.05, targetPos[2]);
+  const dx = localTarget[0];
+  const dz = Math.max(0.05, localTarget[2]);
   ik.pose['j_neck_yaw'] = Math.max(-1.2, Math.min(1.2, Math.atan2(dx, dz)));
-  ik.pose['j_neck_pitch'] = Math.max(-0.55, Math.min(0.65, Math.atan2(1.55 - targetPos[1], Math.hypot(dx, dz))));
+  ik.pose['j_neck_pitch'] = Math.max(-0.55, Math.min(0.65, Math.atan2(1.55 - localTarget[1], Math.hypot(dx, dz))));
 
   const warnings: string[] = [];
   if (!ik.converged) {
