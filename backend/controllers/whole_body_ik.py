@@ -24,17 +24,19 @@ WHOLE_BODY_ARM_JOINTS: List[str] = [
     "j_r_elbow_pitch",
     "j_r_forearm_roll",
     "j_r_wrist_pitch",
+    "j_r_wrist_roll",
 ]
 
 # Weighted task-priority joint compliance (lower weight = higher cost to move from neutral)
 JOINT_COMPLIANCE = {
-    "j_waist_yaw": 0.55,
+    "j_waist_yaw": 0.60,
     "j_r_shoulder_pitch": 1.0,
     "j_r_shoulder_roll": 1.0,
     "j_r_shoulder_yaw": 0.9,
     "j_r_elbow_pitch": 1.0,
     "j_r_forearm_roll": 0.85,
-    "j_r_wrist_pitch": 0.75,
+    "j_r_wrist_pitch": 0.80,
+    "j_r_wrist_roll": 0.60,
 }
 
 
@@ -99,7 +101,7 @@ def solve_whole_body_ik(
         # Primary task + gentle null-space posture regularization toward NEUTRAL_POSE
         q_cur = np.array([float(scratch.qpos[qi]) for qi in q_idxs], dtype=np.float64)
         null_proj = np.eye(len(WHOLE_BODY_ARM_JOINTS)) - j_pinv @ j_sub
-        dq = j_pinv @ err + 0.012 * (null_proj @ (q_neutral - q_cur))
+        dq = j_pinv @ err + 0.003 * (null_proj @ (q_neutral - q_cur))
 
         max_step = 0.22
         dq_n = float(np.linalg.norm(dq))
@@ -157,7 +159,9 @@ def evaluate_whole_body_ik_100(
         )
 
         sag_offset = np.zeros(3, dtype=np.float64)
-        q_goal, _ = solve_whole_body_ik(runner.model, runner.data, ee_site, target_mj, NEUTRAL_POSE, allow_crouch=True)
+        q_goal, _ = solve_whole_body_ik(
+            runner.model, runner.data, ee_site, target_mj, NEUTRAL_POSE, allow_crouch=unsupported_standing
+        )
         for step in range(145):
             if not unsupported_standing and pelvis_jnt >= 0:
                 qadr = int(runner.model.jnt_qposadr[pelvis_jnt])
@@ -167,9 +171,16 @@ def evaluate_whole_body_ik_100(
             if step in (20, 35, 50, 65, 80, 95, 110, 125):
                 ee_now = runner.data.site_xpos[ee_site]
                 residual = target_mj - ee_now
-                sag_offset = np.clip(sag_offset + 0.95 * residual, -0.28, 0.28)
+                gain = 0.80 if unsupported_standing else 0.55
+                sag_offset = np.clip(sag_offset + gain * residual, -0.28, 0.28)
                 q_goal, _ = solve_whole_body_ik(
-                    runner.model, runner.data, ee_site, target_mj + sag_offset, q_goal, max_iters=25, allow_crouch=True
+                    runner.model,
+                    runner.data,
+                    ee_site,
+                    target_mj + sag_offset,
+                    q_goal,
+                    max_iters=25,
+                    allow_crouch=unsupported_standing,
                 )
             runner.set_targets(q_goal)
             runner.step(1.0 / 60.0)

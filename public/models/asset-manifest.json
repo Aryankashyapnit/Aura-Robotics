@@ -145,6 +145,18 @@
         "col_link_r_upper_arm",
         "col_link_torso"
       ]
+    },
+    {
+      "id": "aura-hand-assembly",
+      "name": "AURA MK-09 Opposing-Finger Hand Assembly (CAD Inspection Mesh)",
+      "path": "/models/aura-hand-assembly.stl",
+      "source": "Parametric binary STL generated via scripts/export_hand_stl.py",
+      "author": "AURA Robotics Platform",
+      "license": "MIT (Original Project Asset)",
+      "scale": "1 unit = 1 meter",
+      "openClearanceMeters": 0.1575,
+      "triangleCount": 144,
+      "note": "Binary STL polygon inspection mesh; native STEP B-Rep solid export requires CadQuery/OpenCASCADE."
     }
   ]
 }

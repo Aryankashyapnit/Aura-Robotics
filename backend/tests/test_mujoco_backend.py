@@ -162,3 +162,62 @@ def test_mk08_dynamic_balance_and_whole_body_ik():
     q_goal, err = solve_whole_body_ik(runner.model, runner.data, ee_site, target, NEUTRAL_POSE)
     assert err < 0.02
     assert len(q_goal) == len(JOINT_IDS)
+
+
+def test_mk09_hand_open_clearance_and_pure_contact_lift() -> None:
+    from backend.simulation.isolated_hand_rig import measure_hand_open_clearance, run_isolated_hand_grasp_benchmark
+
+    clearance = measure_hand_open_clearance()
+    assert clearance >= 0.11, f"Expected >= 0.11m open clearance, got {clearance}"
+    res = run_isolated_hand_grasp_benchmark(5)
+    assert res["mode"] == "isolated_pure_contact_no_weld_no_teleport"
+    assert res["lift_and_hold_3s_successes"] >= 4
+    assert res["release_successes"] >= 4
+
+
+def test_mk09_mjcf_urdf_stl_digital_twin_consistency() -> None:
+    import os
+    import struct
+    import xml.etree.ElementTree as ET
+    import mujoco
+
+    mjcf_path = os.path.join("backend", "simulation", "aura_mk02.xml")
+    urdf_path = os.path.join("backend", "simulation", "aura_mk02.urdf")
+    stl_path = os.path.join("public", "models", "aura-hand-assembly.stl")
+    assert os.path.exists(mjcf_path)
+    assert os.path.exists(urdf_path)
+    assert os.path.exists(stl_path)
+
+    urdf_root = ET.parse(urdf_path).getroot()
+    rev_joints = [j.attrib["name"] for j in urdf_root.findall("joint") if j.attrib.get("type") == "revolute"]
+    assert len(rev_joints) == len(JOINT_IDS)
+    assert set(rev_joints) == set(JOINT_IDS)
+
+    with open(stl_path, "rb") as f:
+        header = f.read(80)
+        tri_count = struct.unpack("<I", f.read(4))[0]
+    assert b"AURA MK-09" in header
+    assert tri_count == 144
+
+    model = mujoco.MjModel.from_xml_path(mjcf_path)
+    pelvis_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "link_pelvis")
+    robot_mass = float(model.body_subtreemass[pelvis_id])
+    assert 55.0 <= robot_mass <= 75.0
+
+
+def test_mk09_stable_standing_after_hand_redesign() -> None:
+    runner = AuraSimulationRunner()
+    runner.reset()
+    runner.balance_enabled = True
+    for _ in range(180):  # 3.0s standing
+        runner.step(1.0 / 60.0)
+    st = runner.get_state_payload(60)
+    assert not st["fallDetected"]
+
+
+def test_mk09_lower_body_stepping_audit_executes() -> None:
+    from backend.simulation.lower_body_step_rig import run_lower_body_stepping_audit
+
+    res = run_lower_body_stepping_audit()
+    assert res["mode"] == "pure_physics_lower_body_no_root_lock"
+    assert res["weight_transfer_ok"] is True

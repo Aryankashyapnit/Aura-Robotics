@@ -61,15 +61,17 @@
             <body name="link_l_hand" pos="0 0 -0.265">
               <joint name="j_l_wrist_pitch" type="hinge" axis="1 0 0" range="-1.134 1.134"/>
               <joint name="j_l_wrist_roll" type="hinge" axis="0 -1 0" range="-0.785 0.785"/>
-              <geom name="l_hand_geom" type="box" pos="0 0 -0.045" size="0.02 0.038 0.045" mass="0.65"/>
-              <site name="l_hand_ee" pos="0 0 -0.09"/>
-              <body name="part_l_fingers_assembly" pos="0 0 -0.088">
-                <joint name="j_l_fingers_curl" type="hinge" axis="0 -1 0" range="-1.484 0.175"/>
-                <geom name="l_fingers_geom" type="box" pos="0 0 -0.035" size="0.008 0.03 0.035" mass="0.12"/>
+              <geom name="l_hand_geom" type="box" pos="0 0 -0.014" size="0.064 0.036 0.014" mass="0.55"/>
+              <site name="l_hand_ee" pos="0 0 -0.080"/>
+              <body name="part_l_fingers_assembly" pos="-0.062 0 -0.024">
+                <joint name="j_l_fingers_curl" type="hinge" axis="0 -1 0" range="-0.45 0.95"/>
+                <geom name="l_fingers_geom" type="box" pos="0 0 -0.032" size="0.010 0.032 0.032" mass="0.08"/>
+                <geom name="l_fingers_pad_geom" type="box" pos="0.004 0 -0.062" size="0.010 0.030 0.025" mass="0.06" friction="1.8 0.04 0.004"/>
               </body>
-              <body name="part_l_thumb_assembly" pos="-0.008 0.036 -0.036">
-                <joint name="j_l_thumb_curl" type="hinge" axis="0 -1 0" range="-1.134 0.262"/>
-                <geom name="l_thumb_geom" type="box" pos="-0.005 0.015 -0.02" size="0.006 0.012 0.02" mass="0.08"/>
+              <body name="part_l_thumb_assembly" pos="0.062 0 -0.024">
+                <joint name="j_l_thumb_curl" type="hinge" axis="0 1 0" range="-0.45 0.95"/>
+                <geom name="l_thumb_geom" type="box" pos="0 0 -0.032" size="0.010 0.024 0.032" mass="0.07"/>
+                <geom name="l_thumb_pad_geom" type="box" pos="-0.004 0 -0.062" size="0.010 0.030 0.025" mass="0.06" friction="1.8 0.04 0.004"/>
               </body>
             </body>
           </body>
@@ -88,15 +90,17 @@
             <body name="link_r_hand" pos="0 0 -0.265">
               <joint name="j_r_wrist_pitch" type="hinge" axis="1 0 0" range="-1.134 1.134"/>
               <joint name="j_r_wrist_roll" type="hinge" axis="0 -1 0" range="-0.785 0.785"/>
-              <geom name="r_hand_geom" type="box" pos="0 0 -0.045" size="0.02 0.038 0.045" mass="0.65"/>
-              <site name="r_hand_ee" pos="0 0 -0.09"/>
-              <body name="part_r_fingers_assembly" pos="0 0 -0.088">
-                <joint name="j_r_fingers_curl" type="hinge" axis="0 -1 0" range="-0.175 1.484"/>
-                <geom name="r_fingers_geom" type="box" pos="0 0 -0.035" size="0.008 0.03 0.035" mass="0.12"/>
+              <geom name="r_hand_geom" type="box" pos="0 0 -0.014" size="0.064 0.036 0.014" mass="0.55"/>
+              <site name="r_hand_ee" pos="0 0 -0.080"/>
+              <body name="part_r_fingers_assembly" pos="-0.062 0 -0.024">
+                <joint name="j_r_fingers_curl" type="hinge" axis="0 -1 0" range="-0.45 0.95"/>
+                <geom name="r_fingers_geom" type="box" pos="0 0 -0.032" size="0.010 0.032 0.032" mass="0.08"/>
+                <geom name="r_fingers_pad_geom" type="box" pos="0.004 0 -0.062" size="0.010 0.030 0.025" mass="0.06" friction="1.8 0.04 0.004"/>
               </body>
-              <body name="part_r_thumb_assembly" pos="0.008 0.036 -0.036">
-                <joint name="j_r_thumb_curl" type="hinge" axis="0 -1 0" range="-0.262 1.134"/>
-                <geom name="r_thumb_geom" type="box" pos="0.005 0.015 -0.02" size="0.006 0.012 0.02" mass="0.08"/>
+              <body name="part_r_thumb_assembly" pos="0.062 0 -0.024">
+                <joint name="j_r_thumb_curl" type="hinge" axis="0 1 0" range="-0.45 0.95"/>
+                <geom name="r_thumb_geom" type="box" pos="0 0 -0.032" size="0.010 0.024 0.032" mass="0.07"/>
+                <geom name="r_thumb_pad_geom" type="box" pos="-0.004 0 -0.062" size="0.010 0.030 0.025" mass="0.06" friction="1.8 0.04 0.004"/>
               </body>
             </body>
           </body>
@@ -162,8 +166,8 @@
     <position name="act_l_forearm_roll" joint="j_l_forearm_roll" kp="36"/>
     <position name="act_l_wrist_pitch" joint="j_l_wrist_pitch" kp="24"/>
     <position name="act_l_wrist_roll" joint="j_l_wrist_roll" kp="24"/>
-    <position name="act_l_fingers_curl" joint="j_l_fingers_curl" kp="14"/>
-    <position name="act_l_thumb_curl" joint="j_l_thumb_curl" kp="12"/>
+    <position name="act_l_fingers_curl" joint="j_l_fingers_curl" kp="55" kv="3.5" forcerange="-45 45"/>
+    <position name="act_l_thumb_curl" joint="j_l_thumb_curl" kp="55" kv="3.5" forcerange="-45 45"/>
     <position name="act_r_shoulder_pitch" joint="j_r_shoulder_pitch" kp="95"/>
     <position name="act_r_shoulder_roll" joint="j_r_shoulder_roll" kp="90"/>
     <position name="act_r_shoulder_yaw" joint="j_r_shoulder_yaw" kp="65"/>
@@ -171,8 +175,8 @@
     <position name="act_r_forearm_roll" joint="j_r_forearm_roll" kp="36"/>
     <position name="act_r_wrist_pitch" joint="j_r_wrist_pitch" kp="24"/>
     <position name="act_r_wrist_roll" joint="j_r_wrist_roll" kp="24"/>
-    <position name="act_r_fingers_curl" joint="j_r_fingers_curl" kp="14"/>
-    <position name="act_r_thumb_curl" joint="j_r_thumb_curl" kp="12"/>
+    <position name="act_r_fingers_curl" joint="j_r_fingers_curl" kp="55" kv="3.5" forcerange="-45 45"/>
+    <position name="act_r_thumb_curl" joint="j_r_thumb_curl" kp="55" kv="3.5" forcerange="-45 45"/>
     <position name="act_l_hip_yaw" joint="j_l_hip_yaw" kp="220" kv="22"/>
     <position name="act_l_hip_roll" joint="j_l_hip_roll" kp="280" kv="28"/>
     <position name="act_l_hip_pitch" joint="j_l_hip_pitch" kp="340" kv="34"/>
