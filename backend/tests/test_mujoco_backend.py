@@ -109,3 +109,33 @@ def test_opencv_perception_manipulation_and_urdf(tmp_path):
         xml = f.read()
     assert 'name="j_r_shoulder_pitch"' in xml
     assert 'name="j_l_ankle_pitch"' in xml
+
+
+def test_mk07_gait_dls_ik_and_curriculum_env():
+    import mujoco
+    import numpy as np
+    from backend.controllers.mujoco_gait_controller import DeterministicMuJoCoGaitController
+    from backend.controllers.mujoco_ik import solve_mujoco_dls_ik, check_target_reachability_mj
+    from backend.simulation.mujoco_runner import NEUTRAL_POSE
+    from backend.training.curriculum_trainer import AuraResidualLocomotionEnv
+
+    runner = AuraSimulationRunner()
+    gait = DeterministicMuJoCoGaitController()
+    t = gait.compute_targets(runner, 1.0 / 60.0, 0.25)
+    assert len(t) == len(JOINT_IDS)
+
+    ee_site = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_SITE, "r_hand_ee")
+    target = np.array([-0.24, -0.32, 1.06], dtype=np.float64)
+    ok, _ = check_target_reachability_mj(target)
+    assert ok is True
+    q_sol, err = solve_mujoco_dls_ik(runner.model, runner.data, ee_site, target, NEUTRAL_POSE)
+    assert err < 0.02
+    assert len(q_sol) == len(JOINT_IDS)
+
+    env = AuraResidualLocomotionEnv(stage=4, max_steps=20, use_gait_prior=True)
+    obs, _ = env.reset(seed=11)
+    assert obs.shape == (53,)
+    obs2, rew, term, trunc, info = env.step(np.zeros(14, dtype=np.float32))
+    assert obs2.shape == (53,)
+    assert math.isfinite(rew)
+    assert "displacement_m" in info

@@ -82,14 +82,15 @@ class OpenCvPerceptionPipeline:
                     continue
                 x, y, bw, bh = cv2.boundingRect(cnt)
                 solidity = area / max(1.0, float(bw * bh))
-                # Real geometric contour confidence (solidity * clamped area coverage)
-                conf = round(float(min(0.99, max(0.15, solidity * min(1.0, area / 450.0)))), 3)
+                # Heuristic geometric segmentation score (NOT calibrated neural-network confidence)
+                seg_score = round(float(min(0.99, max(0.15, solidity * min(1.0, area / 450.0)))), 3)
                 cx_px = x + bw * 0.5
                 cy_px = y + bh * 0.5
                 tid = self._assign_track_id(label, cx_px, cy_px)
                 new_tracks.append((tid, label, cx_px, cy_px))
 
                 est_depth_m = round(float((fy * nom_h) / max(4, bh)), 3)
+                uncertainty_m = round(float(max(0.02, est_depth_m * 0.08)), 3)
                 detections.append(
                     {
                         "trackId": tid,
@@ -98,8 +99,10 @@ class OpenCvPerceptionPipeline:
                         "depthSource": "estimated_depth_pinhole",
                         "bboxPx": [int(x), int(y), int(bw), int(bh)],
                         "areaPx": int(area),
-                        "confidence": conf,
+                        "heuristicScore": seg_score,
+                        "confidence": seg_score,
                         "estimatedDepthMeters": est_depth_m,
+                        "uncertaintyMeters": uncertainty_m,
                     }
                 )
 

@@ -67,6 +67,8 @@ export function TrainingLabModule() {
   const [sb3Lr, setSb3Lr] = useState(0.0003);
   const [sb3Batch, setSb3Batch] = useState(64);
   const [sb3Seed, setSb3Seed] = useState(42);
+  const [calcBudget, setCalcBudget] = useState(100_000);
+  const [calcThroughput, setCalcThroughput] = useState(125);
   const [sb3Status, setSb3Status] = useState<Sb3TrainingStatus | null>(null);
   const [sb3Online, setSb3Online] = useState<boolean>(false);
   const [sb3Notice, setSb3Notice] = useState<string | null>(null);
@@ -274,6 +276,48 @@ export function TrainingLabModule() {
               className="rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-0.5 text-[#F2F4F5]"
             />
           </label>
+        </div>
+
+        {/* AI Training Time Calculator */}
+        <div className="rounded border border-[#292F36]/80 bg-[#111418] p-2 space-y-1.5">
+          <div className="flex items-center justify-between font-mono text-[10px]">
+            <span className="text-[#929BA5]">TRAINING TIME CALCULATOR</span>
+            <span className="text-[#76E34D]">
+              {(() => {
+                const sec = Math.round(calcBudget / Math.max(1, calcThroughput));
+                const h = Math.floor(sec / 3600);
+                const m = Math.floor((sec % 3600) / 60);
+                const s = sec % 60;
+                return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+              })()}
+            </span>
+          </div>
+          <select
+            aria-label="Training Budget"
+            value={calcBudget}
+            onChange={(e) => {
+              const b = Number(e.target.value);
+              setCalcBudget(b);
+              setSb3Timesteps(b);
+            }}
+            className="w-full rounded border border-[#292F36] bg-[#090B0D] px-1.5 py-1 text-[10px] text-[#F2F4F5]"
+          >
+            <option value={10000}>10,000 steps — Debugging</option>
+            <option value={50000}>50,000 steps — Initial learning</option>
+            <option value={100000}>100,000 steps — Preliminary training</option>
+            <option value={500000}>500,000 steps — Extended training</option>
+            <option value={1000000}>1,000,000 steps — Advanced training</option>
+            <option value={5000000}>5,000,000 steps — Long experiment</option>
+          </select>
+          <CompactSlider
+            label="Effective steps/sec"
+            value={calcThroughput}
+            min={25}
+            max={500}
+            step={25}
+            unit="sps"
+            onChange={setCalcThroughput}
+          />
         </div>
 
         <div className="flex flex-wrap gap-1">

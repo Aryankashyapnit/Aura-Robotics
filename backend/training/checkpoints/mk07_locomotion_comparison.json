@@ -1,0 +1,39 @@
+[
+  {
+    "controller": "Deterministic Gait Baseline",
+    "eval_episodes": 5,
+    "success_count": 0,
+    "fall_count": 5,
+    "mean_displacement_m": -0.8239,
+    "mean_vel_err_mps": 0.18,
+    "mean_torque_nm": 13.19
+  },
+  {
+    "controller": "PPO From Scratch",
+    "train_steps": 10000,
+    "train_wall_s": 46.85,
+    "throughput_sps": 213.4,
+    "ram_mb": 307.4,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_scratch_locomotion.zip",
+    "eval_episodes": 5,
+    "success_count": 0,
+    "fall_count": 5,
+    "mean_displacement_m": 0.9282,
+    "mean_vel_err_mps": 0.18,
+    "mean_torque_nm": 8.02
+  },
+  {
+    "controller": "Residual PPO (Gait + RL)",
+    "train_steps": 10000,
+    "train_wall_s": 42.73,
+    "throughput_sps": 234.0,
+    "ram_mb": 308.5,
+    "checkpoint": "D:\\AURA ROBOTICS\\backend\\training\\checkpoints\\sb3_ppo_residual_locomotion.zip",
+    "eval_episodes": 5,
+    "success_count": 0,
+    "fall_count": 5,
+    "mean_displacement_m": -0.8104,
+    "mean_vel_err_mps": 0.18,
+    "mean_torque_nm": 13.32
+  }
+]
