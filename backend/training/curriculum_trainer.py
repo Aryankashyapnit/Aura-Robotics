@@ -266,10 +266,12 @@ def run_residual_locomotion_comparison(total_steps: int = 10000) -> Dict[str, An
         model.learn(total_timesteps=total_steps, callback=cb, progress_bar=False)
         wall_s = time.perf_counter() - t0
         ckpt_path = os.path.join(CHECKPOINTS_DIR, ckpt_name)
+        vec_path = os.path.join(CHECKPOINTS_DIR, ckpt_name.replace(".zip", "_vecnorm.pkl"))
         model.save(ckpt_path)
+        vec_norm.save(vec_path)
 
         raw_eval = AuraResidualLocomotionEnv(stage=4, max_steps=250, use_gait_prior=use_prior)
-        ev = _eval_env(raw_eval, model)
+        ev = _eval_env(raw_eval, model, n_eps=20)
         results.append(
             {
                 "controller": label,
@@ -278,6 +280,7 @@ def run_residual_locomotion_comparison(total_steps: int = 10000) -> Dict[str, An
                 "throughput_sps": round(total_steps / max(0.1, wall_s), 1),
                 "ram_mb": round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 1),
                 "checkpoint": ckpt_path,
+                "vecnorm": vec_path,
                 **ev,
             }
         )

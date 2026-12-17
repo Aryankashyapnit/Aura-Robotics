@@ -139,3 +139,26 @@ def test_mk07_gait_dls_ik_and_curriculum_env():
     assert obs2.shape == (53,)
     assert math.isfinite(rew)
     assert "displacement_m" in info
+
+
+def test_mk08_dynamic_balance_and_whole_body_ik():
+    import mujoco
+    import numpy as np
+    from backend.controllers.dynamic_balance import compute_dynamic_balance_metrics
+    from backend.controllers.whole_body_ik import solve_whole_body_ik
+    from backend.simulation.mujoco_runner import NEUTRAL_POSE
+
+    runner = AuraSimulationRunner()
+    for _ in range(60):
+        runner.step(1.0 / 60.0)
+    bal = compute_dynamic_balance_metrics(runner.model, runner.data)
+    assert bool(bal["staticStable"]) is True
+    assert bool(bal["dynamicStable"]) is True
+    assert bal["footForcesN"]["left"] > 200.0
+    assert bal["footForcesN"]["right"] > 200.0
+
+    ee_site = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_SITE, "r_hand_ee")
+    target = np.array([-0.24, -0.32, 1.06], dtype=np.float64)
+    q_goal, err = solve_whole_body_ik(runner.model, runner.data, ee_site, target, NEUTRAL_POSE)
+    assert err < 0.02
+    assert len(q_goal) == len(JOINT_IDS)
