@@ -7,7 +7,7 @@ falls back cleanly to a clamped deterministic Python kinematic integrator otherw
 
 import math
 import os
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from backend.controllers.pd_controller import JointPDController
 
 try:
@@ -89,6 +89,7 @@ class AuraSimulationRunner:
         self.pd = JointPDController()
         self.engine = "mujoco" if HAS_MUJOCO else "python_kinematic"
         self.balance_enabled: bool = True
+        self.balance_target_xy: Optional[Tuple[float, float]] = None
 
         self.model = None
         self.data = None
@@ -119,6 +120,7 @@ class AuraSimulationRunner:
 
     def reset(self) -> Dict[str, Any]:
         self.sim_time = 0.0
+        self.balance_target_xy = None
         self.targets = dict(NEUTRAL_POSE)
         self.angles = dict(NEUTRAL_POSE)
         self.velocities = {jid: 0.0 for jid in JOINT_IDS}
@@ -154,15 +156,16 @@ class AuraSimulationRunner:
                         com_mj = self.data.subtree_com[pelvis_id]
                         foot_cx = 0.5 * (float(self.data.geom_xpos[l_geom][0]) + float(self.data.geom_xpos[r_geom][0]))
                         foot_cy = 0.5 * (float(self.data.geom_xpos[l_geom][1]) + float(self.data.geom_xpos[r_geom][1]))
-                        err_x = float(com_mj[0]) - foot_cx
-                        err_y = float(com_mj[1]) - foot_cy
-                        pelvis_vel = self.data.qvel[3:6]  # angular vel [wx, wy, wz]
-                        err_x = float(com_mj[0]) - foot_cx
-                        err_y = float(com_mj[1]) - (foot_cy + 0.017)
+                        if self.balance_target_xy is not None:
+                            ref_x, ref_y = float(self.balance_target_xy[0]), float(self.balance_target_xy[1])
+                        else:
+                            ref_x, ref_y = foot_cx, foot_cy + 0.017
+                        err_x = float(com_mj[0]) - ref_x
+                        err_y = float(com_mj[1]) - ref_y
                         pelvis_vel = self.data.qvel[3:6]  # angular vel [wx, wy, wz]
                         # +X rotation pitches backward (+Y in MJCF); err_y < 0 (forward lean) -> positive trim
-                        ankle_pitch_trim = max(-0.22, min(0.22, -2.5 * err_y + 0.25 * float(pelvis_vel[0])))
-                        ankle_roll_trim = max(-0.20, min(0.20, -2.4 * err_x + 0.22 * float(pelvis_vel[1])))
+                        ankle_pitch_trim = max(-0.26, min(0.26, -2.5 * err_y + 0.25 * float(pelvis_vel[0])))
+                        ankle_roll_trim = max(-0.24, min(0.24, -2.4 * err_x + 0.22 * float(pelvis_vel[1])))
                         hip_pitch_trim = 0.0
 
                 for jid in JOINT_IDS:

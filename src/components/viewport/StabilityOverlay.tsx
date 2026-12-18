@@ -6,6 +6,8 @@ import { liveFrameState } from '@/robotics/model/liveFrameState';
 export function StabilityOverlay({ visible }: { visible: boolean }) {
   const comSphereRef = useRef<THREE.Mesh>(null);
   const comProjRef = useRef<THREE.Mesh>(null);
+  const captureRef = useRef<THREE.Mesh>(null);
+  const prevComRef = useRef<[number, number, number] | null>(null);
   const plumbLineRef = useRef<THREE.Mesh>(null);
   const leftFootRef = useRef<THREE.Mesh>(null);
   const rightFootRef = useRef<THREE.Mesh>(null);
@@ -31,6 +33,14 @@ export function StabilityOverlay({ visible }: { visible: boolean }) {
       comProjRef.current.position.set(px, 0.008, pz);
       const mat = comProjRef.current.material as THREE.MeshBasicMaterial;
       mat.color.set(st.isStaticallyStable ? '#76E34D' : '#EF5350');
+    }
+    if (captureRef.current) {
+      const prev = prevComRef.current;
+      const vx = prev ? (cx - prev[0]) * 60 : 0;
+      const vz = prev ? (cz - prev[2]) * 60 : 0;
+      prevComRef.current = [cx, cy, cz];
+      const omega0 = Math.sqrt(9.81 / Math.max(0.35, cy));
+      captureRef.current.position.set(cx + vx / omega0, 0.009, cz + vz / omega0);
     }
     if (plumbLineRef.current) {
       const h = Math.max(0.01, cy);
@@ -95,6 +105,12 @@ export function StabilityOverlay({ visible }: { visible: boolean }) {
       <mesh ref={comProjRef} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.032, 20]} />
         <meshBasicMaterial color="#76E34D" />
+      </mesh>
+
+      {/* Dynamic Capture Point ring (LIPM x_cp = x_com + v_com / omega0) */}
+      <mesh ref={captureRef} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.038, 0.048, 24]} />
+        <meshBasicMaterial color="#38BDF8" />
       </mesh>
 
       {/* Foot contact discs */}

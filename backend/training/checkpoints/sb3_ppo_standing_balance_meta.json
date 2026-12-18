@@ -3,7 +3,7 @@
   "algorithm": "stable_baselines3_ppo",
   "timesteps": 256,
   "episodes": 4,
-  "mean_reward": -45.843,
+  "mean_reward": -46.516,
   "fall_count": 2,
   "learning_rate": 0.0003,
   "batch_size": 32,

@@ -1,0 +1,8 @@
+benchmark,trials,successes,falls,success_rate,key_metric
+standing_100,100,100,0,1.0,0.217
+single_leg_support_20,20,20,0,1.0,0.185
+controlled_stepping_20,20,0,20,0.0,0.198
+ik_stable_base_100,100,89,0,0.89,0.02
+ik_unsupported_100,100,61,0,0.61,0.0291
+isolated_grasp_20,20,20,0,1.0,141.18
+full_body_grasp_20,20,0,16,0.0,0.795

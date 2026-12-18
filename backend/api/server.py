@@ -17,6 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.simulation.mujoco_runner import AuraSimulationRunner, HAS_MUJOCO, JOINT_IDS, JOINT_LIMITS, NEUTRAL_POSE
+from backend.controllers.state_estimator import ContactAwareStateEstimator
+from backend.controllers.mpc_controller import LipmMpcController
 from backend.training.gym_env_stub import AuraHumanoidsGymEnv, GymTaskId
 from backend.training.sb3_trainer import SB3TrainingManager
 from backend.vision.cv_detector import OpenCvPerceptionPipeline
@@ -30,6 +32,8 @@ app.add_middleware(
 )
 
 runner = AuraSimulationRunner()
+state_estimator = ContactAwareStateEstimator()
+mpc_controller = LipmMpcController()
 rl_interface = AuraHumanoidsGymEnv()
 sb3_manager = SB3TrainingManager()
 cv_pipeline = OpenCvPerceptionPipeline()
@@ -98,6 +102,21 @@ def get_state() -> Dict[str, Any]:
     payload = runner.get_state_payload(physics_hz=60)
     payload["operatingMode"] = operating_mode
     return payload
+
+
+@app.get("/api/sim/mpc-state")
+def get_mpc_state() -> Dict[str, Any]:
+    if runner.model is None or runner.data is None:
+        return {"available": False, "reason": "MuJoCo not active"}
+    est = state_estimator.estimate(runner.model, runner.data, 1.0 / 60.0)
+    com = np.array(est["groundTruth"]["comPosMjcf"][:2])
+    vel = np.array(est["groundTruth"]["comVelMjcf"][:2])
+    poly = est["supportPolygon"]
+    N = mpc_controller.horizon
+    bounds = [(poly["minX"], poly["maxX"], poly["minY"], poly["maxY"])] * N
+    com_ref = np.tile([0.0, -0.011], (N, 1))
+    mpc_out = mpc_controller.solve(com, vel, com_ref, np.zeros((N, 2)), com_ref, bounds)
+    return {"available": True, "stateEstimate": est, "mpc": mpc_out}
 
 
 @app.get("/api/rl/interface")

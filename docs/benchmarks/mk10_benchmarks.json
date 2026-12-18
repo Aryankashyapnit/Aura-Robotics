@@ -1,0 +1,73 @@
+{
+  "standing_100": {
+    "benchmark": "standing_randomized_100",
+    "trials": 100,
+    "successes": 100,
+    "falls": 0,
+    "success_rate": 1.0,
+    "mean_mpc_solve_ms": 0.217,
+    "mean_effort_norm": 28.88
+  },
+  "single_leg_support_20": {
+    "mode": "mpc_wbc_single_leg_support_no_root_lock",
+    "trials": 20,
+    "success_1s": 20,
+    "success_3s": 20,
+    "return_double_ok": 0,
+    "falls": 0,
+    "mean_max_clearance_m": 1.0848,
+    "mean_mpc_solve_ms": 0.185,
+    "failure_reasons": []
+  },
+  "controlled_stepping_20": {
+    "trials": 20,
+    "successes": 0,
+    "falls": 20,
+    "mean_forward_disp_m": 0.29,
+    "mean_mpc_solve_ms": 0.198,
+    "note": "Prerequisite 1-step failed upright pitch check; 2-meter walking benchmark skipped per Section 16."
+  },
+  "ik_stable_base_100": {
+    "condition": "stable_base",
+    "trials": 100,
+    "successes": 89,
+    "falls": 0,
+    "success_rate": 0.89,
+    "mean_ee_error_m": 0.02,
+    "median_ee_error_m": 0.0161,
+    "max_ee_error_m": 0.1692
+  },
+  "ik_unsupported_100": {
+    "condition": "unsupported_standing",
+    "trials": 100,
+    "successes": 61,
+    "falls": 0,
+    "success_rate": 0.61,
+    "mean_ee_error_m": 0.0291,
+    "median_ee_error_m": 0.0275,
+    "max_ee_error_m": 0.098
+  },
+  "isolated_grasp_20": {
+    "mode": "isolated_pure_contact_no_weld_no_teleport",
+    "open_clearance_m": 0.1575,
+    "trials": 20,
+    "lift_and_hold_3s_successes": 20,
+    "release_successes": 20,
+    "success_rate": 1.0,
+    "mean_opposing_contact_n": 141.18,
+    "mean_hold_slip_m": 0.0251
+  },
+  "full_body_grasp_20": {
+    "mode": "mpc_wbc_full_body_pure_contact_no_teleport",
+    "trials": 20,
+    "reach_successes": 1,
+    "contact_established": 1,
+    "opposing_contacts": 1,
+    "lift_and_hold_3s_successes": 0,
+    "release_successes": 0,
+    "falls": 16,
+    "mean_ee_error_m": 0.795,
+    "mean_opposing_contact_n": 2.47
+  },
+  "total_benchmark_wall_s": 174.35
+}

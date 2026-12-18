@@ -141,7 +141,9 @@ def run_isolated_hand_grasp_benchmark(n_trials: int = 20) -> Dict[str, Any]:
         for _ in range(250):  # 0.5s
             mujoco.mj_step(model, data)
 
-        # 3) Close fingers with bounded grip-force control (target >= 26 N opposing contact)
+        # 3) Close fingers with bounded grip-force control based on mass & friction estimate
+        f_req = max(14.0, (2.2 * mass_kg * 9.81) / (2.0 * max(0.5, fric)))
+        f_max_band = max(42.0, f_req * 2.1)
         closure = 0.0
         peak_f = 0.0
         for _ in range(420):  # 0.84s
@@ -158,8 +160,10 @@ def run_isolated_hand_grasp_benchmark(n_trials: int = 20) -> Dict[str, Any]:
                 elif other in t_geoms:
                     f_right += fn
             peak_f = max(peak_f, min(f_left, f_right))
-            if min(f_left, f_right) < 26.0:
-                closure = min(0.78, closure + 0.003)
+            if min(f_left, f_right) < f_req:
+                closure = min(0.78, closure + 0.0020)
+            elif max(f_left, f_right) > f_max_band:
+                closure = max(0.0, closure - 0.0010)
             data.ctrl[2] = closure
             data.ctrl[3] = 0.20 * closure
             data.ctrl[4] = closure
@@ -186,8 +190,10 @@ def run_isolated_hand_grasp_benchmark(n_trials: int = 20) -> Dict[str, Any]:
                     mujoco.mj_contactForce(model, data, ci, c_force)
                     f_right += float(np.linalg.norm(c_force[:3]))
             peak_f = max(peak_f, min(f_left, f_right))
-            if min(f_left, f_right) < 28.0:
-                closure = min(0.78, closure + 0.002)
+            if min(f_left, f_right) < f_req * 1.15:
+                closure = min(0.78, closure + 0.0018)
+            elif max(f_left, f_right) > f_max_band:
+                closure = max(0.0, closure - 0.0010)
             data.ctrl[2] = closure
             data.ctrl[3] = 0.20 * closure
             data.ctrl[4] = closure
