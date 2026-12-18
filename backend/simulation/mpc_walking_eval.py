@@ -31,6 +31,7 @@ def run_controlled_step_trial(
     target_distance_m: float = 0.0,
     cmd_yaw_rate: float = 0.0,
     max_sim_s: float = 12.0,
+    seed: int = -1,
 ) -> Dict[str, Any]:
     runner = AuraSimulationRunner()
     assert runner.model is not None and runner.data is not None
@@ -54,6 +55,10 @@ def run_controlled_step_trial(
     coord.reset()
     fsm.reset()
     fsm.stance_leg = "left"
+    if seed >= 0:
+        rng = np.random.default_rng(seed)
+        for jn in ("j_waist_yaw", "j_l_shoulder_pitch", "j_r_shoulder_pitch"):
+            runner.targets[jn] = float(runner.targets[jn] + rng.uniform(-0.03, 0.03))
 
     dt = 1.0 / 60.0
     N = mpc.horizon
@@ -76,13 +81,27 @@ def run_controlled_step_trial(
     for step_idx in range(max_ticks):
         t0 = time.perf_counter()
         s = est.estimate(runner.model, runner.data, dt)
+        com = np.array(s["groundTruth"]["comPosMjcf"][:2])
+        vel = np.array(s["groundTruth"]["comVelMjcf"][:2])
+        mid_x = 0.5 * (float(s["footLocationsMjcf"]["left"][0]) + float(s["footLocationsMjcf"]["right"][0]))
+        mid_y = 0.5 * (float(s["footLocationsMjcf"]["left"][1]) + float(s["footLocationsMjcf"]["right"][1])) + 0.017
+        grf = s["groundReactionForcesN"]
+        centered_double = (
+            abs(float(com[0]) - mid_x) < 0.055
+            and abs(float(vel[0])) < 0.085
+            and min(float(grf["left"]), float(grf["right"])) > 90.0
+        )
+
         disp_now = y0 - float(runner.data.xpos[pelvis_id][1])
         need_more = (
             (steps_completed < n_target_steps)
             if target_distance_m <= 0.0
             else (disp_now < target_distance_m)
         )
-        f_state = fsm.step(s, dt, want_step=(step_idx >= 12 and need_more), hold_sls_s=0.0)
+        can_start_step = (step_idx >= 12) and need_more and (
+            fsm.state != "DOUBLE_SUPPORT" or steps_completed == 0 or centered_double
+        )
+        f_state = fsm.step(s, dt, want_step=can_start_step, hold_sls_s=0.0)
         phase = f_state["state"]
 
         if phase in ("WEIGHT_TRANSFER", "SWING", "PRE_LANDING"):
@@ -102,32 +121,30 @@ def run_controlled_step_trial(
         else:
             double_hold_s = 0.0
 
-        com = np.array(s["groundTruth"]["comPosMjcf"][:2])
-        vel = np.array(s["groundTruth"]["comVelMjcf"][:2])
         st_leg = fsm.stance_leg
-        st_x = 0.074 if st_leg == "left" else -0.074
+        st_foot_x = float(s["footLocationsMjcf"][st_leg][0])
+        st_x = mid_x + 0.71 * (st_foot_x - mid_x)
         st_foot_y = float(s["footLocationsMjcf"][st_leg][1])
-        mid_y = 0.5 * (float(s["footLocationsMjcf"]["left"][1]) + float(s["footLocationsMjcf"]["right"][1])) + 0.017
 
         # Adaptive step length reduction if stability margin is tight
         margin = float(s["stabilityMarginM"])
         eff_step_len = step_length_m * (0.75 if margin < 0.015 else 1.0)
 
         if phase == "DOUBLE_SUPPORT":
-            rx, ry = 0.0, mid_y
-            bounds = [(-0.14, 0.14, ry - 0.09, ry + 0.08)] * N
+            rx, ry = mid_x, mid_y
+            bounds = [(mid_x - 0.14, mid_x + 0.14, ry - 0.09, ry + 0.08)] * N
             sup_arg = None
             sw_fwd, sw_lift = 0.0, 0.0
         elif phase == "DOUBLE_SUPPORT_RECOVERY":
             alpha = min(1.0, fsm.state_elapsed_s / 0.35)
-            rx, ry = 0.0, mid_y
-            bounds = [(-0.14, 0.14, ry - 0.09, ry + 0.08)] * N
+            rx, ry = mid_x, mid_y
+            bounds = [(mid_x - 0.14, mid_x + 0.14, ry - 0.09, ry + 0.08)] * N
             sup_arg = st_leg if alpha < 0.8 else None
             sw_fwd, sw_lift = eff_step_len * (1.0 - alpha), 0.0
         elif phase in ("WEIGHT_TRANSFER", "SWING_FOOT_UNLOAD"):
             alpha = min(1.0, fsm.state_elapsed_s / 0.75)
-            rx, ry = alpha * st_x, st_foot_y + 0.017
-            bounds = [(min(-0.02, st_x - 0.045), max(0.02, st_x + 0.045), ry - 0.09, ry + 0.08)] * N
+            rx, ry = mid_x + alpha * (st_x - mid_x), st_foot_y + 0.017
+            bounds = [(min(mid_x - 0.02, st_x - 0.045), max(mid_x + 0.02, st_x + 0.045), ry - 0.09, ry + 0.08)] * N
             sup_arg = None
             sw_fwd, sw_lift = 0.0, 0.0
         elif phase in ("TOE_OFF", "SWING"):
@@ -144,10 +161,10 @@ def run_controlled_step_trial(
             sw_fwd, sw_lift = compute_swing_foot_target(tau, eff_step_len, swing_height_m, "PRE_LANDING")
         else:  # TOUCHDOWN, IMPACT_SETTLING, LOAD_TRANSFER
             dual_now = bool(f_state["debouncedContacts"]["left"] and f_state["debouncedContacts"]["right"])
-            alpha = min(1.0, fsm.state_elapsed_s / 0.55) if (phase == "LOAD_TRANSFER" and dual_now) else 0.0
-            rx = st_x * (1.0 - alpha)
+            alpha = min(1.0, fsm.state_elapsed_s / 0.65) if (phase == "LOAD_TRANSFER" and dual_now) else 0.0
+            rx = st_x * (1.0 - alpha) + mid_x * alpha
             ry = (st_foot_y + 0.017) * (1.0 - alpha) + mid_y * alpha
-            bounds = [(-0.14, 0.14, ry - 0.09, ry + 0.08)] * N
+            bounds = [(mid_x - 0.14, mid_x + 0.14, ry - 0.09, ry + 0.08)] * N
             sup_arg = None if (phase == "LOAD_TRANSFER" and alpha > 0.50) else st_leg
             sw_fwd, sw_lift = eff_step_len, 0.0
 

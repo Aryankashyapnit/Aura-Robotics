@@ -1,0 +1,7 @@
+benchmark,trials,successes,falls,success_rate,key_metric
+standing_30s_100,100,100,0,1.0,1.65
+sls_and_return_20,20,20,0,1.0,1.406
+controlled_single_step_20,20,20,0,1.0,-0.0059
+alternating_2_step_20,20,20,0,1.0,0.0253
+isolated_grasp_20,20,20,0,1.0,141.18
+full_body_grasp_20,20,2,0,0.1,0.0938

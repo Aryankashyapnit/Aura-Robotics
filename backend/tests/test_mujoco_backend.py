@@ -395,3 +395,15 @@ def test_mk12_full_body_grasp_verification_metrics() -> None:
     assert "stable_grasp_verified" in res
     assert "mean_lift_height_m" in res
     assert "mean_hold_slip_m" in res
+
+
+def test_mk12_1_alternating_two_step_stability() -> None:
+    from backend.simulation.mpc_walking_eval import run_controlled_step_trial
+
+    res = run_controlled_step_trial(0.04, 0.042, n_target_steps=2, max_sim_s=10.0, seed=12201)
+    assert res["success"] is True
+    assert res["fell"] is False
+    assert res["steps_completed"] == 2
+    assert res["alternating_legs"] == ["left", "right"]
+    assert res["pelvis_forward_m"] > 0.01
+    assert res["returned_double"] is True

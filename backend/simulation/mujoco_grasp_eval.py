@@ -117,8 +117,8 @@ def evaluate_physical_grasp_trials(n_trials: int = 20) -> Dict[str, Any]:
         mujoco.mj_forward(runner.model, runner.data)
 
         cube_pos = runner.data.xpos[cube_id].copy()
-        pre_grasp = cube_pos + np.array([0.0, 0.0, 0.12])
-        grasp_pt = cube_pos + np.array([0.0, 0.0, 0.01])
+        pre_grasp = cube_pos + np.array([0.0, 0.015, 0.14])
+        grasp_pt = cube_pos + np.array([0.0, 0.0, 0.012])
 
         cur_arm = dict(NEUTRAL_POSE)
         # 1) Compliant pre-grasp
@@ -126,13 +126,19 @@ def evaluate_physical_grasp_trials(n_trials: int = 20) -> Dict[str, Any]:
         for _ in range(45):
             _step_compliant(arm_goal, cur_arm, -0.35)
 
-        # 2) Descend to grasp with 2-stage sag compensation
+        # 2) Descend to grasp with table-safe sag compensation (never push into workbench_top at z=0.87m)
         sag = np.zeros(3, dtype=np.float64)
         arm_goal, _ = solve_whole_body_ik(runner.model, runner.data, ee_site, grasp_pt, arm_goal, allow_crouch=False)
         for step in range(55):
             if step in (18, 36):
-                sag = np.clip(sag + 0.50 * (grasp_pt - runner.data.site_xpos[ee_site]), -0.16, 0.16)
-                arm_goal, _ = solve_whole_body_ik(runner.model, runner.data, ee_site, grasp_pt + sag, arm_goal, max_iters=25, allow_crouch=False)
+                res = grasp_pt - runner.data.site_xpos[ee_site]
+                sag = sag + 0.55 * res
+                sag[0] = float(np.clip(sag[0], -0.05, 0.05))
+                sag[1] = float(np.clip(sag[1], -0.06, 0.06))
+                sag[2] = float(np.clip(sag[2], -0.005, 0.065))  # prevent downward table collision
+                safe_tgt = grasp_pt + sag
+                safe_tgt[2] = max(0.910, float(safe_tgt[2]))
+                arm_goal, _ = solve_whole_body_ik(runner.model, runner.data, ee_site, safe_tgt, arm_goal, max_iters=30, allow_crouch=False)
             _step_compliant(arm_goal, cur_arm, -0.35)
 
         ee_err = float(np.linalg.norm(grasp_pt - runner.data.site_xpos[ee_site]))
@@ -176,7 +182,7 @@ def evaluate_physical_grasp_trials(n_trials: int = 20) -> Dict[str, Any]:
 
         # 4) Payload-aware smooth lift >= 0.10 m and 3.0 s hold
         z_before = float(runner.data.xpos[cube_id][2])
-        lift_pt = cube_pos + np.array([0.0, 0.0, 0.22])
+        lift_pt = cube_pos + np.array([0.0, 0.0, 0.27])
         lift_goal, _ = solve_whole_body_ik(runner.model, runner.data, ee_site, lift_pt + sag, arm_goal, allow_crouch=False)
         z_after_lift = z_before
         for step in range(215):  # 0.58s lift + 3.0s hold
