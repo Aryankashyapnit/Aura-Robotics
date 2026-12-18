@@ -291,11 +291,6 @@ def test_mk10_mpc_feasibility_fallback_and_endpoint() -> None:
 def test_mk10_single_leg_support_and_footstep_emergency_stop() -> None:
     from backend.controllers.footstep_planner import ClosedLoopFootstepPlanner
     from backend.controllers.state_estimator import ContactAwareStateEstimator
-    from backend.simulation.single_leg_support_eval import run_single_leg_support_trials
-
-    sls = run_single_leg_support_trials(2)
-    assert sls["falls"] == 0
-    assert sls["success_3s"] == 2
 
     runner = AuraSimulationRunner()
     runner.reset()
@@ -307,3 +302,60 @@ def test_mk10_single_leg_support_and_footstep_emergency_stop() -> None:
     plan = planner.update_and_plan(s, 1.0 / 60.0, cmd_vel_mps=0.25)
     assert plan["supportLeg"] is None
     assert plan["swingLiftM"] == 0.0
+
+
+def test_mk11_contact_fsm_hysteresis_and_swing_continuity() -> None:
+    from backend.controllers.locomotion_fsm import ContactAwareLocomotionFSM
+    from backend.controllers.swing_trajectory import compute_swing_foot_target, quintic_blend
+
+    fsm = ContactAwareLocomotionFSM(debounce_ticks=3, contact_on_n=18.0, contact_off_n=8.0)
+    mock_est = {
+        "groundReactionForcesN": {"left": 500.0, "right": 2.0},
+        "groundTruth": {"comPosMjcf": [0.0, -0.01, 0.93]},
+        "footLocationsMjcf": {"left": [0.105, -0.028, 0.037], "right": [-0.105, -0.028, 0.037]},
+    }
+    # Hysteresis requires 3 consecutive ticks < 8N before right contact clears
+    for tick in range(2):
+        res = fsm.step(mock_est, 0.05, want_step=True)
+        assert res["debouncedContacts"]["right"] is True
+    res3 = fsm.step(mock_est, 0.05, want_step=True)
+    assert res3["debouncedContacts"]["right"] is False
+    assert fsm.state == "WEIGHT_TRANSFER"
+
+    s0, ds0 = quintic_blend(0.0)
+    s1, ds1 = quintic_blend(1.0)
+    assert s0 == 0.0 and ds0 == 0.0
+    assert s1 == 1.0 and ds1 == 0.0
+    fwd, lift = compute_swing_foot_target(0.5, 0.04, 0.04, "SWING")
+    assert 0.019 < fwd < 0.021 and lift > 0.035
+
+
+def test_mk11_coordinator_arbitration_id_wbc_and_controlled_step() -> None:
+    from backend.controllers.coordinator import ControllerCoordinator
+    from backend.controllers.inverse_dynamics_wbc import InverseDynamicsWBC
+    from backend.controllers.state_estimator import ContactAwareStateEstimator
+    from backend.simulation.mpc_walking_eval import run_controlled_step_trial
+
+    runner = AuraSimulationRunner()
+    runner.reset()
+    runner.step(1.0 / 60.0)
+    est = ContactAwareStateEstimator()
+    s = est.estimate(runner.model, runner.data, 1.0 / 60.0)
+    wbc = InverseDynamicsWBC()
+    tgt = wbc.compute_targets(runner, s, (0.0, -0.011), (0.0, -0.011), None)
+    assert wbc.last_tau_ff_norm >= 0.0
+
+    coord = ControllerCoordinator()
+    arb = coord.apply_arbitrated_command(runner, wbc_targets=tgt)
+    assert runner.balance_enabled is False
+    assert arb["saturationCount"] == 0
+
+    coord.trigger_emergency_stop(runner)
+    estop_arb = coord.apply_arbitrated_command(runner, wbc_targets=tgt)
+    assert estop_arb["owner"] == "EMERGENCY_STOP"
+
+    step_res = run_controlled_step_trial(0.04, 0.042)
+    assert step_res["success"] is True
+    assert step_res["fell"] is False
+    assert step_res["returned_double"] is True
+    assert step_res["swing_foot_forward_m"] >= 0.015

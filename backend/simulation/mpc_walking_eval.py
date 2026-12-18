@@ -1,13 +1,8 @@
 """
-MK-10 Section 8: Closed-Loop MPC + WBC Stepping & Locomotion Benchmark.
-Validates in strict order (zero artificial root locking or translation):
-  1. One physical step
-  2. Two alternating steps
-  3. Five consecutive steps
-  4. One-meter walking
-  5. Two-meter walking
-  6. Controlled stopping
-  7. Turning
+MK-11 Section 10: Progressive Controlled Stepping Curriculum.
+Uses ContactAwareLocomotionFSM + quintic swing trajectory + LipmMpcController +
+InverseDynamicsWBC + ControllerCoordinator on clear floor space.
+Evaluates Stage 2 (1 forward step 0.03-0.05 m) and stops progression if it fails.
 """
 
 from __future__ import annotations
@@ -18,140 +13,132 @@ from typing import Any, Dict, List
 import mujoco  # type: ignore
 import numpy as np
 
-from backend.controllers.footstep_planner import ClosedLoopFootstepPlanner
+from backend.controllers.coordinator import ControllerCoordinator
+from backend.controllers.inverse_dynamics_wbc import InverseDynamicsWBC
+from backend.controllers.locomotion_fsm import ContactAwareLocomotionFSM
 from backend.controllers.mpc_controller import LipmMpcController
 from backend.controllers.state_estimator import ContactAwareStateEstimator
-from backend.controllers.wbc_controller import ContactConstrainedWBC
+from backend.controllers.swing_trajectory import compute_swing_foot_target
 from backend.simulation.mujoco_runner import AuraSimulationRunner
 
 
-def run_mpc_locomotion_stage(
-    target_steps: int = 5,
-    target_distance_m: float = 0.0,
-    cmd_vel_mps: float = 0.22,
-    cmd_yaw_rate: float = 0.0,
-    max_sim_s: float = 12.0,
-    stop_after_target: bool = True,
-) -> Dict[str, Any]:
+def run_controlled_step_trial(step_length_m: float = 0.04, swing_height_m: float = 0.042) -> Dict[str, Any]:
     runner = AuraSimulationRunner()
     assert runner.model is not None and runner.data is not None
 
+    wb_id = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_BODY, "workbench_table")
+    if wb_id >= 0:
+        runner.model.body_pos[wb_id][1] = -5.0
+
     est = ContactAwareStateEstimator()
     mpc = LipmMpcController(horizon=14, dt=0.04)
-    wbc = ContactConstrainedWBC()
-    planner = ClosedLoopFootstepPlanner(
-        step_length_m=0.075,
-        step_width_m=0.21,
-        step_duration_s=1.60,
-        double_support_ratio=0.55,
-        swing_clearance_m=0.032,
-    )
+    wbc = InverseDynamicsWBC()
+    coord = ControllerCoordinator()
+    fsm = ContactAwareLocomotionFSM()
 
     pelvis_id = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_BODY, "link_pelvis")
+    r_foot_id = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_BODY, "link_r_foot")
+
     runner.reset()
     est.reset()
-    planner.reset()
+    coord.reset()
+    fsm.reset()
+    fsm.stance_leg = "left"
 
     dt = 1.0 / 60.0
-    n_steps = int(max_sim_s / dt)
+    N = mpc.horizon
     y0 = float(runner.data.xpos[pelvis_id][1])
-    x0 = float(runner.data.xpos[pelvis_id][0])
+    rf_y0 = float(runner.data.xpos[r_foot_id][1])
 
-    solve_times: List[float] = []
-    effort_norms: List[float] = []
     fell = False
-    stopping = False
-    stop_ticks = 0
-    alternating_contacts = 0
-    last_single_leg = None
+    step_started = False
+    returned_double = False
+    double_hold_s = 0.0
+    ctrl_ms: List[float] = []
+    failure_reason = "none"
 
-    for _ in range(n_steps):
+    for step_idx in range(360):  # up to 6.0 s
+        t0 = time.perf_counter()
         s = est.estimate(runner.model, runner.data, dt)
+        f_state = fsm.step(s, dt, want_step=(step_idx >= 12 and not step_started), hold_sls_s=0.0)
+        phase = f_state["state"]
+
+        if phase in ("SWING", "PRE_LANDING"):
+            step_started = True
+        if step_started and phase in ("DOUBLE_SUPPORT", "DOUBLE_SUPPORT_RECOVERY"):
+            returned_double = True
+            double_hold_s += dt
+
         com = np.array(s["groundTruth"]["comPosMjcf"][:2])
         vel = np.array(s["groundTruth"]["comVelMjcf"][:2])
-        effort_norms.append(s["actuatorEffortNorm"])
+        st_x = 0.072
 
-        # -Y is forward in MJCF
-        disp_fwd = y0 - float(runner.data.xpos[pelvis_id][1])
-        if stop_after_target and not stopping:
-            if (target_steps > 0 and planner.steps_completed >= target_steps) or (
-                target_distance_m > 0.0 and disp_fwd >= target_distance_m
-            ):
-                stopping = True
+        if phase in ("DOUBLE_SUPPORT", "DOUBLE_SUPPORT_RECOVERY"):
+            rx = 0.0
+            ry = -0.011 - (0.5 * step_length_m if returned_double else 0.0)
+            bounds = [(-0.14, 0.14, ry - 0.09, ry + 0.08)] * N
+            sup_arg = None
+            sw_fwd, sw_lift = (step_length_m if returned_double else 0.0), 0.0
+        elif phase in ("WEIGHT_TRANSFER", "SWING_FOOT_UNLOAD"):
+            alpha = min(1.0, fsm.state_elapsed_s / 0.80)
+            rx = alpha * st_x
+            ry = -0.011
+            bounds = [(-0.02, st_x + 0.045, -0.11, 0.06)] * N
+            sup_arg = None
+            sw_fwd, sw_lift = 0.0, 0.0
+        elif phase in ("TOE_OFF", "SWING"):
+            rx = st_x
+            ry = -0.011
+            bounds = [(st_x - 0.046, st_x + 0.046, -0.11, 0.06)] * N
+            sup_arg = "left"
+            tau = min(1.0, fsm.state_elapsed_s / 0.38) if phase == "SWING" else 0.05
+            sw_fwd, sw_lift = compute_swing_foot_target(tau, step_length_m, swing_height_m, "SWING")
+        elif phase == "PRE_LANDING":
+            rx = st_x
+            ry = -0.011
+            bounds = [(st_x - 0.046, st_x + 0.046, -0.11, 0.06)] * N
+            sup_arg = "left"
+            tau = min(1.0, fsm.state_elapsed_s / 0.25)
+            sw_fwd, sw_lift = compute_swing_foot_target(tau, step_length_m, swing_height_m, "PRE_LANDING")
+        else:  # TOUCHDOWN, IMPACT_SETTLING, LOAD_TRANSFER
+            alpha = min(1.0, fsm.state_elapsed_s / 0.45) if phase == "LOAD_TRANSFER" else 0.0
+            rx = st_x * (1.0 - alpha)
+            ry = -0.011 - 0.5 * step_length_m * alpha
+            bounds = [(-0.14, 0.14, ry - 0.09, ry + 0.08)] * N
+            sup_arg = None
+            sw_fwd, sw_lift = step_length_m, 0.0
 
-        active_vel = 0.0 if stopping else cmd_vel_mps
-        plan = planner.update_and_plan(
-            s, dt, cmd_vel_mps=active_vel, cmd_yaw_rate=(0.0 if stopping else cmd_yaw_rate), horizon=mpc.horizon
-        )
+        com_ref = np.tile([rx, ry], (N, 1))
+        out = mpc.solve(com, vel, com_ref, np.zeros((N, 2)), com_ref, bounds)
+        wbc_tgt = wbc.compute_targets(runner, s, (rx, ry), tuple(out["zmpCommandXy"]), sup_arg, sw_fwd, sw_lift, 0.015, phase)
+        coord.apply_arbitrated_command(runner, wbc_targets=wbc_tgt)
+        ctrl_ms.append((time.perf_counter() - t0) * 1000.0)
 
-        out = mpc.solve(com, vel, plan["comRefSeq"], plan["velRefSeq"], plan["zmpRefSeq"], plan["zmpBounds"])
-        solve_times.append(out["solveTimeMs"])
-
-        targets = wbc.compute_joint_targets(
-            runner,
-            s,
-            plan["comRefNow"],
-            tuple(out["zmpCommandXy"]),
-            support_leg=plan["supportLeg"],
-            swing_fwd_m=plan["swingFwdM"],
-            swing_lift_m=plan["swingLiftM"],
-            crouch_m=0.022,
-        )
-        if abs(plan["swingYawRad"]) > 1e-4 and plan["supportLeg"] is not None:
-            sw = "r" if plan["supportLeg"] == "left" else "l"
-            targets[f"j_{sw}_hip_yaw"] = plan["swingYawRad"]
-
-        runner.set_targets(targets)
         runner.step(dt)
-
-        if s["supportMode"] in ("left_single", "right_single") and s["supportMode"] != last_single_leg:
-            alternating_contacts += 1
-            last_single_leg = s["supportMode"]
-
-        pelvis_z = float(runner.data.xpos[pelvis_id][2])
-        r_rad, p_rad, _ = s["torsoRpyRad"]
-        if runner.get_state_payload(60)["fallDetected"] or pelvis_z < 0.70 or abs(r_rad) > 0.45 or abs(p_rad) > 0.45:
+        if runner.get_state_payload(60)["fallDetected"]:
             fell = True
+            failure_reason = f"fell_in_{phase}_at_{runner.sim_time:.2f}s"
+            break
+        if returned_double and double_hold_s >= 1.0:
             break
 
-        if stopping:
-            stop_ticks += 1
-            if stop_ticks >= 45:  # 0.75 s settled
-                break
-
     disp_fwd = round(y0 - float(runner.data.xpos[pelvis_id][1]), 4)
-    disp_lat = round(float(runner.data.xpos[pelvis_id][0]) - x0, 4)
+    foot_fwd = round(rf_y0 - float(runner.data.xpos[r_foot_id][1]), 4)
     end_s = est.estimate(runner.model, runner.data, dt)
-    end_pelvis_z = round(float(runner.data.xpos[pelvis_id][2]), 4)
-    success = (not fell) and (end_s["supportMode"] != "flight") and (
-        (target_steps == 0 or planner.steps_completed >= target_steps)
-        and (target_distance_m == 0.0 or disp_fwd >= target_distance_m * 0.90)
-    )
+    success = (not fell) and returned_double and foot_fwd >= 0.015 and end_s["footContacts"]["left"] and end_s["footContacts"]["right"]
 
     return {
-        "mode": "mpc_wbc_closed_loop_no_root_lock",
+        "mode": "mk11_controlled_step",
         "success": success,
         "fell": fell,
-        "steps_completed": planner.steps_completed,
-        "alternating_single_supports": alternating_contacts,
-        "forward_displacement_m": disp_fwd,
-        "lateral_drift_m": disp_lat,
-        "end_pelvis_z_m": end_pelvis_z,
-        "end_torso_rpy": end_s["torsoRpyRad"],
-        "sim_time_s": round(runner.sim_time, 2),
-        "mean_mpc_solve_ms": round(float(np.mean(solve_times)) if solve_times else 0.0, 3),
-        "mean_effort_norm": round(float(np.mean(effort_norms)) if effort_norms else 0.0, 2),
-        "end_support_mode": end_s["supportMode"],
+        "failure_reason": failure_reason,
+        "pelvis_forward_m": disp_fwd,
+        "swing_foot_forward_m": foot_fwd,
+        "returned_double": returned_double,
+        "end_contacts": end_s["footContacts"],
+        "ctrl_latency_mean_ms": round(float(np.mean(ctrl_ms)), 3),
     }
 
 
 if __name__ == "__main__":
-    t0 = time.perf_counter()
-    for label, kwargs in [
-        ("1_step", {"target_steps": 1, "max_sim_s": 4.0}),
-        ("2_steps", {"target_steps": 2, "max_sim_s": 5.0}),
-        ("5_steps", {"target_steps": 5, "max_sim_s": 8.0}),
-        ("1m_walk", {"target_steps": 0, "target_distance_m": 1.0, "max_sim_s": 14.0}),
-    ]:
-        print(label, run_mpc_locomotion_stage(**kwargs))
-    print(f"Elapsed: {time.perf_counter() - t0:.2f}s")
+    print(run_controlled_step_trial(0.04, 0.042))

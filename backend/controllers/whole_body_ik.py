@@ -46,9 +46,9 @@ def solve_whole_body_ik(
     ee_site_id: int,
     target_mj: np.ndarray,
     initial_targets: Dict[str, float],
-    damping: float = 0.032,
-    max_iters: int = 45,
-    tol_m: float = 0.003,
+    damping: float = 0.022,
+    max_iters: int = 60,
+    tol_m: float = 0.0025,
     allow_crouch: bool = True,
 ) -> Tuple[Dict[str, float], float]:
     """

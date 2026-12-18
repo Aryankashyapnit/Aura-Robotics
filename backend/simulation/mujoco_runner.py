@@ -242,7 +242,15 @@ class AuraSimulationRunner:
                 root_quat = _mjcf_quat_to_threejs((q_mj[0], q_mj[1], q_mj[2], q_mj[3]))
                 c = self.data.subtree_com[pelvis_id]
                 com_three = [float(c[0]), float(c[2]), float(-c[1])]
-                fall_detected = float(p_mj[2]) < 0.48
+                w, qx, qy, qz = [float(v) for v in q_mj]
+                sinp = max(-1.0, min(1.0, 2.0 * (w * qy - qz * qx)))
+                pelvis_roll_y = math.asin(sinp)
+                pelvis_pitch_x = math.atan2(2.0 * (w * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy))
+                fall_detected = (
+                    float(p_mj[2]) < 0.68
+                    or abs(pelvis_pitch_x) > 0.50
+                    or abs(pelvis_roll_y) > 0.50
+                )
 
             cube_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "obj_red_cube")
             if cube_id >= 0:

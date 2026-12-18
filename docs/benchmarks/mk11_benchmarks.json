@@ -1,0 +1,84 @@
+{
+  "standing_30s_100": {
+    "benchmark": "standing_30s_randomized_100",
+    "trials": 100,
+    "successes": 100,
+    "falls": 0,
+    "success_rate": 1.0,
+    "ctrl_latency_mean_ms": 0.725,
+    "ctrl_latency_p95_ms": 1.479
+  },
+  "sls_and_return_20": {
+    "mode": "mk11_fsm_id_wbc_mpc_sls_and_return",
+    "trials": 20,
+    "sls_3s_ok": 0,
+    "return_double_ok": 0,
+    "complete_ok": 0,
+    "falls": 20,
+    "mean_max_clearance_m": 0.0205,
+    "ctrl_latency_mean_ms": 0.625,
+    "ctrl_latency_p95_ms": 1.256,
+    "ctrl_latency_max_ms": 2.297,
+    "failure_reasons": [
+      "trial_0_left_fell_in_LOAD_TRANSFER_at_4.92s",
+      "trial_1_right_fell_in_LOAD_TRANSFER_at_4.97s",
+      "trial_2_left_fell_in_LOAD_TRANSFER_at_4.92s",
+      "trial_3_right_fell_in_LOAD_TRANSFER_at_4.97s",
+      "trial_4_left_fell_in_LOAD_TRANSFER_at_4.92s",
+      "trial_5_right_fell_in_LOAD_TRANSFER_at_4.97s",
+      "trial_6_left_fell_in_LOAD_TRANSFER_at_4.92s",
+      "trial_7_right_fell_in_LOAD_TRANSFER_at_4.97s"
+    ]
+  },
+  "controlled_single_step_20": {
+    "trials": 20,
+    "successes": 20,
+    "falls": 0,
+    "mean_pelvis_fwd_m": 0.0011,
+    "mean_swing_foot_fwd_m": 0.0284,
+    "ctrl_latency_mean_ms": 0.578
+  },
+  "ik_stable_base_100": {
+    "condition": "stable_base",
+    "trials": 100,
+    "successes": 89,
+    "falls": 0,
+    "success_rate": 0.89,
+    "mean_ee_error_m": 0.0192,
+    "median_ee_error_m": 0.0139,
+    "max_ee_error_m": 0.1936
+  },
+  "ik_unsupported_100": {
+    "condition": "unsupported_standing",
+    "trials": 100,
+    "successes": 62,
+    "falls": 0,
+    "success_rate": 0.62,
+    "mean_ee_error_m": 0.0292,
+    "median_ee_error_m": 0.028,
+    "max_ee_error_m": 0.0962
+  },
+  "isolated_grasp_20": {
+    "mode": "isolated_pure_contact_no_weld_no_teleport",
+    "open_clearance_m": 0.1575,
+    "trials": 20,
+    "lift_and_hold_3s_successes": 20,
+    "release_successes": 20,
+    "success_rate": 1.0,
+    "mean_opposing_contact_n": 141.18,
+    "mean_hold_slip_m": 0.0251
+  },
+  "full_body_grasp_20": {
+    "mode": "mk11_compliant_id_wbc_full_body_pure_contact",
+    "trials": 20,
+    "reach_successes": 14,
+    "contact_established": 16,
+    "opposing_contacts": 15,
+    "lift_and_hold_3s_successes": 0,
+    "release_successes": 11,
+    "falls": 1,
+    "mean_ee_error_m": 0.0563,
+    "mean_opposing_contact_n": 33.38
+  },
+  "total_benchmark_wall_s": 504.52
+}

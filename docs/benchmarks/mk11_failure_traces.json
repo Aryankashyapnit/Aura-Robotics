@@ -1,0 +1,1641 @@
+{
+  "sls_return_double_support": {
+    "scenario": "sls_return_double_support",
+    "end_state": {
+      "t_s": 6.2,
+      "phase": "RETURN_DOUBLE_SUPPORT",
+      "root_pos": [
+        0.1,
+        -0.3963,
+        0.9101
+      ],
+      "root_vel": [
+        0.0002,
+        -0.0033,
+        -0.0
+      ],
+      "torso_rpy": [
+        1.6511,
+        0.0057,
+        -0.0678
+      ],
+      "com": [
+        0.0983,
+        -0.4776,
+        0.8497
+      ],
+      "capture_point": [
+        0.098,
+        -0.4775
+      ],
+      "cop": [
+        0.0983,
+        -0.4776
+      ],
+      "foot_forces": {
+        "left": 0.0,
+        "right": 0.0,
+        "total": 0.0
+      },
+      "foot_contacts": {
+        "left": false,
+        "right": false
+      },
+      "effort_norm": 87.15,
+      "sat_count": 0,
+      "mpc_status": "solved"
+    },
+    "trace": [
+      {
+        "t_s": 2.0167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.0967,
+          -0.3422,
+          0.9173
+        ],
+        "root_vel": [
+          -0.0014,
+          -0.003,
+          -0.0001
+        ],
+        "torso_rpy": [
+          0.9966,
+          0.073,
+          0.0425
+        ],
+        "com": [
+          0.099,
+          -0.4246,
+          0.9317
+        ],
+        "capture_point": [
+          0.0891,
+          -0.4711
+        ],
+        "cop": [
+          0.099,
+          -0.4246
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 50.54,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 2.5167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.1005,
+          -0.4237,
+          0.9543
+        ],
+        "root_vel": [
+          -0.0001,
+          0.0004,
+          0.0001
+        ],
+        "torso_rpy": [
+          1.9104,
+          0.0123,
+          -0.0345
+        ],
+        "com": [
+          0.0917,
+          -0.4855,
+          0.8843
+        ],
+        "capture_point": [
+          0.1025,
+          -0.4952
+        ],
+        "cop": [
+          0.0917,
+          -0.4855
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 50.2,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 3.0167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.1046,
+          -0.4169,
+          0.9236
+        ],
+        "root_vel": [
+          0.0001,
+          0.0039,
+          0.0013
+        ],
+        "torso_rpy": [
+          1.8505,
+          0.0118,
+          -0.0429
+        ],
+        "com": [
+          0.0948,
+          -0.4912,
+          0.8315
+        ],
+        "capture_point": [
+          0.0931,
+          -0.4934
+        ],
+        "cop": [
+          0.0948,
+          -0.4912
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 116.79,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 3.5167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.1039,
+          -0.3962,
+          0.9127
+        ],
+        "root_vel": [
+          0.0005,
+          -0.0029,
+          0.0
+        ],
+        "torso_rpy": [
+          1.6415,
+          0.0039,
+          -0.0497
+        ],
+        "com": [
+          0.0932,
+          -0.4786,
+          0.855
+        ],
+        "capture_point": [
+          0.0915,
+          -0.4787
+        ],
+        "cop": [
+          0.0932,
+          -0.4786
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 77.86,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 4.0167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.1048,
+          -0.3975,
+          0.9129
+        ],
+        "root_vel": [
+          0.0003,
+          -0.0027,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6565,
+          0.0048,
+          -0.053
+        ],
+        "com": [
+          0.0942,
+          -0.4796,
+          0.8521
+        ],
+        "capture_point": [
+          0.0939,
+          -0.4793
+        ],
+        "cop": [
+          0.0942,
+          -0.4796
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 81.92,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 4.5167,
+        "phase": "SINGLE_SUPPORT",
+        "root_pos": [
+          0.1048,
+          -0.3972,
+          0.913
+        ],
+        "root_vel": [
+          0.0003,
+          -0.0029,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6565,
+          0.0051,
+          -0.056
+        ],
+        "com": [
+          0.0935,
+          -0.4793,
+          0.8523
+        ],
+        "capture_point": [
+          0.0934,
+          -0.4792
+        ],
+        "cop": [
+          0.0935,
+          -0.4793
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 81.56,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.0167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.105,
+          -0.3969,
+          0.9128
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0029,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6558,
+          0.0053,
+          -0.0588
+        ],
+        "com": [
+          0.0934,
+          -0.4791,
+          0.852
+        ],
+        "capture_point": [
+          0.0932,
+          -0.4788
+        ],
+        "cop": [
+          0.0934,
+          -0.4791
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 82.01,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.1167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1043,
+          -0.3967,
+          0.9128
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0027,
+          0.0
+        ],
+        "torso_rpy": [
+          1.6556,
+          0.0054,
+          -0.0596
+        ],
+        "com": [
+          0.0935,
+          -0.4787,
+          0.8522
+        ],
+        "capture_point": [
+          0.0938,
+          -0.4775
+        ],
+        "cop": [
+          0.0935,
+          -0.4787
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 82.02,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.2167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1033,
+          -0.3965,
+          0.9127
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0027,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6554,
+          0.0054,
+          -0.0606
+        ],
+        "com": [
+          0.0939,
+          -0.4782,
+          0.8523
+        ],
+        "capture_point": [
+          0.0954,
+          -0.4768
+        ],
+        "cop": [
+          0.0939,
+          -0.4782
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 81.94,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.3167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1023,
+          -0.3964,
+          0.9122
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0028,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6549,
+          0.0054,
+          -0.0615
+        ],
+        "com": [
+          0.0948,
+          -0.4778,
+          0.852
+        ],
+        "capture_point": [
+          0.0975,
+          -0.4768
+        ],
+        "cop": [
+          0.0948,
+          -0.4778
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 82.66,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.4167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1014,
+          -0.3962,
+          0.9113
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0027,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.653,
+          0.0054,
+          -0.0625
+        ],
+        "com": [
+          0.096,
+          -0.4776,
+          0.8511
+        ],
+        "capture_point": [
+          0.0993,
+          -0.4772
+        ],
+        "cop": [
+          0.096,
+          -0.4776
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 84.34,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.5167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1005,
+          -0.3964,
+          0.9107
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0028,
+          0.0
+        ],
+        "torso_rpy": [
+          1.6543,
+          0.0056,
+          -0.0635
+        ],
+        "com": [
+          0.0973,
+          -0.4777,
+          0.8501
+        ],
+        "capture_point": [
+          0.101,
+          -0.4779
+        ],
+        "cop": [
+          0.0973,
+          -0.4777
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 85.92,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.6167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1002,
+          -0.3964,
+          0.9103
+        ],
+        "root_vel": [
+          0.0003,
+          -0.0032,
+          0.0
+        ],
+        "torso_rpy": [
+          1.6537,
+          0.0056,
+          -0.0643
+        ],
+        "com": [
+          0.0984,
+          -0.4778,
+          0.8495
+        ],
+        "capture_point": [
+          0.1015,
+          -0.4782
+        ],
+        "cop": [
+          0.0984,
+          -0.4778
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 88.49,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.7167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1001,
+          -0.3964,
+          0.9102
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0031,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6537,
+          0.0056,
+          -0.065
+        ],
+        "com": [
+          0.099,
+          -0.4779,
+          0.8492
+        ],
+        "capture_point": [
+          0.1002,
+          -0.4781
+        ],
+        "cop": [
+          0.099,
+          -0.4779
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 88.11,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.8167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1001,
+          -0.3964,
+          0.9102
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0032,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6534,
+          0.0056,
+          -0.0656
+        ],
+        "com": [
+          0.0989,
+          -0.4779,
+          0.8493
+        ],
+        "capture_point": [
+          0.0988,
+          -0.4778
+        ],
+        "cop": [
+          0.0989,
+          -0.4779
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 87.79,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 5.9167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1001,
+          -0.3964,
+          0.9102
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0032,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6529,
+          0.0057,
+          -0.0662
+        ],
+        "com": [
+          0.0987,
+          -0.4778,
+          0.8494
+        ],
+        "capture_point": [
+          0.0982,
+          -0.4776
+        ],
+        "cop": [
+          0.0987,
+          -0.4778
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 87.56,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 6.0167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1,
+          -0.3964,
+          0.9101
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0032,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6523,
+          0.0057,
+          -0.0668
+        ],
+        "com": [
+          0.0985,
+          -0.4777,
+          0.8495
+        ],
+        "capture_point": [
+          0.098,
+          -0.4775
+        ],
+        "cop": [
+          0.0985,
+          -0.4777
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 87.38,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 6.1167,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1,
+          -0.3963,
+          0.9101
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0032,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6516,
+          0.0057,
+          -0.0674
+        ],
+        "com": [
+          0.0984,
+          -0.4777,
+          0.8497
+        ],
+        "capture_point": [
+          0.098,
+          -0.4775
+        ],
+        "cop": [
+          0.0984,
+          -0.4777
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 87.25,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 6.2,
+        "phase": "RETURN_DOUBLE_SUPPORT",
+        "root_pos": [
+          0.1,
+          -0.3963,
+          0.9101
+        ],
+        "root_vel": [
+          0.0002,
+          -0.0033,
+          -0.0
+        ],
+        "torso_rpy": [
+          1.6511,
+          0.0057,
+          -0.0678
+        ],
+        "com": [
+          0.0983,
+          -0.4776,
+          0.8497
+        ],
+        "capture_point": [
+          0.098,
+          -0.4775
+        ],
+        "cop": [
+          0.0983,
+          -0.4776
+        ],
+        "foot_forces": {
+          "left": 0.0,
+          "right": 0.0,
+          "total": 0.0
+        },
+        "foot_contacts": {
+          "left": false,
+          "right": false
+        },
+        "effort_norm": 87.15,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      }
+    ]
+  },
+  "controlled_1_step": {
+    "scenario": "controlled_1_step",
+    "failure_reason": "upright_exceeded_at_t=1.52s_pitch=0.466_roll=0.124",
+    "trace": [
+      {
+        "t_s": 0.0167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          0.0,
+          0.0019,
+          0.9098
+        ],
+        "root_vel": [
+          -0.0,
+          -0.0,
+          0.0002
+        ],
+        "torso_rpy": [
+          0.0044,
+          0.0,
+          -0.0
+        ],
+        "com": [
+          -0.0,
+          -0.011,
+          0.9827
+        ],
+        "capture_point": [
+          -0.0,
+          -0.0144
+        ],
+        "cop": [
+          -0.0,
+          0.0832
+        ],
+        "foot_forces": {
+          "left": 163.33,
+          "right": 173.36,
+          "total": 336.69
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 25.11,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.1167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0003,
+          -0.001,
+          0.9001
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          0.0029,
+          0.0017,
+          0.0007
+        ],
+        "com": [
+          -0.0001,
+          -0.0185,
+          0.9742
+        ],
+        "capture_point": [
+          -0.0004,
+          -0.0441
+        ],
+        "cop": [
+          0.0064,
+          0.0837
+        ],
+        "foot_forces": {
+          "left": 272.53,
+          "right": 323.99,
+          "total": 596.52
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 51.32,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.2167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0024,
+          -0.0261,
+          0.8864
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          -0.0426,
+          0.0086,
+          0.0036
+        ],
+        "com": [
+          -0.0009,
+          -0.0334,
+          0.9612
+        ],
+        "capture_point": [
+          -0.0039,
+          -0.0815
+        ],
+        "cop": [
+          0.0053,
+          0.0359
+        ],
+        "foot_forces": {
+          "left": 227.32,
+          "right": 434.71,
+          "total": 662.03
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 61.52,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.3167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0081,
+          -0.0474,
+          0.8802
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          -0.0565,
+          0.026,
+          0.0061
+        ],
+        "com": [
+          -0.0032,
+          -0.051,
+          0.9553
+        ],
+        "capture_point": [
+          -0.0115,
+          -0.1048
+        ],
+        "cop": [
+          0.0231,
+          -0.022
+        ],
+        "foot_forces": {
+          "left": 228.81,
+          "right": 440.86,
+          "total": 669.67
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 62.09,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.4167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0189,
+          -0.0582,
+          0.8792
+        ],
+        "root_vel": [
+          -0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          -0.024,
+          0.0559,
+          0.0113
+        ],
+        "com": [
+          -0.008,
+          -0.069,
+          0.9548
+        ],
+        "capture_point": [
+          -0.0232,
+          -0.1231
+        ],
+        "cop": [
+          0.0042,
+          -0.0561
+        ],
+        "foot_forces": {
+          "left": 157.97,
+          "right": 472.66,
+          "total": 630.63
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 62.42,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.5167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0315,
+          -0.0641,
+          0.8795
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          0.0366,
+          0.0897,
+          0.0188
+        ],
+        "com": [
+          -0.0144,
+          -0.0862,
+          0.9545
+        ],
+        "capture_point": [
+          -0.0344,
+          -0.1382
+        ],
+        "cop": [
+          -0.0051,
+          -0.0836
+        ],
+        "foot_forces": {
+          "left": 128.16,
+          "right": 500.1,
+          "total": 628.27
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 67.78,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.6167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0447,
+          -0.0707,
+          0.881
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.1067,
+          0.1243,
+          0.0288
+        ],
+        "com": [
+          -0.0214,
+          -0.1029,
+          0.9538
+        ],
+        "capture_point": [
+          -0.0422,
+          -0.1537
+        ],
+        "cop": [
+          -0.0303,
+          -0.0977
+        ],
+        "foot_forces": {
+          "left": 109.76,
+          "right": 523.14,
+          "total": 632.9
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 73.5,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.7167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0559,
+          -0.0798,
+          0.8834
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.1735,
+          0.1555,
+          0.0314
+        ],
+        "com": [
+          -0.0273,
+          -0.12,
+          0.9531
+        ],
+        "capture_point": [
+          -0.0444,
+          -0.1723
+        ],
+        "cop": [
+          -0.0437,
+          -0.1144
+        ],
+        "foot_forces": {
+          "left": 102.52,
+          "right": 533.74,
+          "total": 636.26
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 83.94,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.8167,
+        "phase": "DOUBLE",
+        "root_pos": [
+          -0.0634,
+          -0.09,
+          0.8862
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.2312,
+          0.181,
+          0.0242
+        ],
+        "com": [
+          -0.0312,
+          -0.1382,
+          0.9525
+        ],
+        "capture_point": [
+          -0.0422,
+          -0.1936
+        ],
+        "cop": [
+          -0.051,
+          -0.1334
+        ],
+        "foot_forces": {
+          "left": 104.17,
+          "right": 535.2,
+          "total": 639.37
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 96.18,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 0.9167,
+        "phase": "left",
+        "root_pos": [
+          -0.0646,
+          -0.1006,
+          0.8943
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          0.2819,
+          0.1984,
+          0.0052
+        ],
+        "com": [
+          -0.0326,
+          -0.1578,
+          0.9572
+        ],
+        "capture_point": [
+          -0.0349,
+          -0.2183
+        ],
+        "cop": [
+          -0.1024,
+          -0.1365
+        ],
+        "foot_forces": {
+          "left": 169.2,
+          "right": 453.71,
+          "total": 622.91
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 96.08,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.0167,
+        "phase": "left",
+        "root_pos": [
+          -0.0541,
+          -0.1184,
+          0.9052
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          0.305,
+          0.1969,
+          -0.0273
+        ],
+        "com": [
+          -0.0277,
+          -0.1813,
+          0.9667
+        ],
+        "capture_point": [
+          -0.0099,
+          -0.2557
+        ],
+        "cop": [
+          -0.0785,
+          -0.136
+        ],
+        "foot_forces": {
+          "left": 242.79,
+          "right": 381.09,
+          "total": 623.88
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 84.71,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.1167,
+        "phase": "left",
+        "root_pos": [
+          -0.036,
+          -0.1496,
+          0.9095
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.2947,
+          0.1799,
+          -0.0652
+        ],
+        "com": [
+          -0.0171,
+          -0.2107,
+          0.9723
+        ],
+        "capture_point": [
+          0.0173,
+          -0.3033
+        ],
+        "cop": [
+          -0.057,
+          -0.1353
+        ],
+        "foot_forces": {
+          "left": 312.0,
+          "right": 318.45,
+          "total": 630.45
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 73.53,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.2167,
+        "phase": "left",
+        "root_pos": [
+          -0.0122,
+          -0.1915,
+          0.9099
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.2744,
+          0.1525,
+          -0.1118
+        ],
+        "com": [
+          -0.0024,
+          -0.2467,
+          0.9749
+        ],
+        "capture_point": [
+          0.0438,
+          -0.3592
+        ],
+        "cop": [
+          -0.0423,
+          -0.1344
+        ],
+        "foot_forces": {
+          "left": 336.82,
+          "right": 257.15,
+          "total": 593.97
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 60.98,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.3167,
+        "phase": "left",
+        "root_pos": [
+          0.0163,
+          -0.2403,
+          0.9046
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.2734,
+          0.1239,
+          -0.1628
+        ],
+        "com": [
+          0.0151,
+          -0.2885,
+          0.9713
+        ],
+        "capture_point": [
+          0.07,
+          -0.4198
+        ],
+        "cop": [
+          -0.0425,
+          -0.1334
+        ],
+        "foot_forces": {
+          "left": 346.86,
+          "right": 265.4,
+          "total": 612.26
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 59.66,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.4167,
+        "phase": "left",
+        "root_pos": [
+          0.0329,
+          -0.2784,
+          0.9007
+        ],
+        "root_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "torso_rpy": [
+          0.3398,
+          0.1213,
+          -0.1366
+        ],
+        "com": [
+          0.0302,
+          -0.3313,
+          0.9646
+        ],
+        "capture_point": [
+          0.0677,
+          -0.4542
+        ],
+        "cop": [
+          -0.0687,
+          -0.1322
+        ],
+        "foot_forces": {
+          "left": 244.91,
+          "right": 307.56,
+          "total": 552.47
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 65.72,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.5167,
+        "phase": "left",
+        "root_pos": [
+          0.0253,
+          -0.2927,
+          0.9028
+        ],
+        "root_vel": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.497,
+          0.1201,
+          0.0341
+        ],
+        "com": [
+          0.0353,
+          -0.3654,
+          0.9546
+        ],
+        "capture_point": [
+          0.0535,
+          -0.4671
+        ],
+        "cop": [
+          -0.1133,
+          -0.1304
+        ],
+        "foot_forces": {
+          "left": 125.99,
+          "right": 414.36,
+          "total": 540.35
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 95.82,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      },
+      {
+        "t_s": 1.5167,
+        "phase": "FAILED",
+        "root_pos": [
+          0.0253,
+          -0.2927,
+          0.9028
+        ],
+        "root_vel": [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        "torso_rpy": [
+          0.497,
+          0.1201,
+          0.0341
+        ],
+        "com": [
+          0.0353,
+          -0.3654,
+          0.9546
+        ],
+        "capture_point": [
+          0.0471,
+          -0.4315
+        ],
+        "cop": [
+          -0.1133,
+          -0.1304
+        ],
+        "foot_forces": {
+          "left": 125.99,
+          "right": 414.36,
+          "total": 540.35
+        },
+        "foot_contacts": {
+          "left": true,
+          "right": true
+        },
+        "effort_norm": 95.82,
+        "sat_count": 0,
+        "mpc_status": "solved"
+      }
+    ]
+  }
+}
