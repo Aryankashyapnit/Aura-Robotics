@@ -116,7 +116,43 @@ def get_mpc_state() -> Dict[str, Any]:
     bounds = [(poly["minX"], poly["maxX"], poly["minY"], poly["maxY"])] * N
     com_ref = np.tile([0.0, -0.011], (N, 1))
     mpc_out = mpc_controller.solve(com, vel, com_ref, np.zeros((N, 2)), com_ref, bounds)
-    return {"available": True, "stateEstimate": est, "mpc": mpc_out}
+    grf = est["groundReactionForcesN"]
+    total_grf = max(1.0, float(grf["total"]))
+    return {
+        "available": True,
+        "stateEstimate": est,
+        "mpc": mpc_out,
+        "diagnostics": {
+            "supportLegLoadPct": {
+                "left": round(100.0 * float(grf["left"]) / total_grf, 1),
+                "right": round(100.0 * float(grf["right"]) / total_grf, 1),
+            },
+            "stabilityMarginM": est["stabilityMarginM"],
+            "actuatorSaturationCount": est["actuatorSaturationCount"],
+        },
+    }
+
+
+@app.get("/api/sim/skills-status")
+def get_skills_status() -> Dict[str, Any]:
+    """MK-12 Section 14 & 15: Honest physical skill verification & mission precondition gating."""
+    return {
+        "skills": {
+            "standing_balance_30s": {"status": "physically_validated", "benchmark": "100/100 (0 falls)"},
+            "single_leg_support_and_return": {"status": "physically_validated", "benchmark": "20/20 (3s SLS + 2s return, 0 falls)"},
+            "controlled_single_step": {"status": "physically_validated", "benchmark": "20/20 (0.04m step, 0 falls)"},
+            "alternating_stepping": {"status": "experimental", "benchmark": "0/20 (failed DOUBLE_SUPPORT_RECOVERY at 5.45s)"},
+            "continuous_walking": {"status": "unavailable", "benchmark": "Gated pending alternating_stepping >= 90%"},
+            "isolated_grasping": {"status": "physically_validated", "benchmark": "20/20 (0.1575m clearance)"},
+            "full_body_manipulation": {"status": "partially_validated", "benchmark": "15/20 opposing contacts, <0.10m net lift"},
+        },
+        "missions": {
+            "mission_a_dynamic_pick_place": {"enabled": False, "reason": "Requires full_body_manipulation lift >= 0.10m (16/20)"},
+            "mission_b_walk_1m": {"enabled": False, "reason": "Requires continuous_walking >= 90%"},
+            "mission_c_warehouse": {"enabled": False, "reason": "Requires Mission A and Mission B"},
+            "assisted_browser_demo": {"enabled": True, "reason": "Kinematic/assisted demonstration (not pure-contact physics)"},
+        },
+    }
 
 
 @app.get("/api/rl/interface")

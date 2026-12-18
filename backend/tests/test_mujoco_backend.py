@@ -359,3 +359,39 @@ def test_mk11_coordinator_arbitration_id_wbc_and_controlled_step() -> None:
     assert step_res["fell"] is False
     assert step_res["returned_double"] is True
     assert step_res["swing_foot_forward_m"] >= 0.015
+
+
+def test_mk12_complete_sls_and_load_transfer_stability() -> None:
+    from backend.simulation.single_leg_support_eval import run_single_leg_support_trials
+
+    res = run_single_leg_support_trials(2)
+    assert res["falls"] == 0
+    assert res["sls_3s_ok"] == 2
+    assert res["return_double_ok"] == 2
+    assert res["complete_ok"] == 2
+    assert res["mean_max_clearance_m"] >= 0.02
+
+
+def test_mk12_diagnostics_and_skill_precondition_gating() -> None:
+    from backend.api.server import get_mpc_state, get_skills_status
+
+    mpc_st = get_mpc_state()
+    assert mpc_st["available"] is True
+    assert "diagnostics" in mpc_st
+    assert "supportLegLoadPct" in mpc_st["diagnostics"]
+
+    sk = get_skills_status()
+    assert sk["skills"]["single_leg_support_and_return"]["status"] == "physically_validated"
+    assert sk["skills"]["continuous_walking"]["status"] == "unavailable"
+    assert sk["missions"]["mission_b_walk_1m"]["enabled"] is False
+    assert sk["missions"]["assisted_browser_demo"]["enabled"] is True
+
+
+def test_mk12_full_body_grasp_verification_metrics() -> None:
+    from backend.simulation.mujoco_grasp_eval import evaluate_physical_grasp_trials
+
+    res = evaluate_physical_grasp_trials(1)
+    assert res["mode"] == "mk12_payload_aware_full_body_pure_contact"
+    assert "stable_grasp_verified" in res
+    assert "mean_lift_height_m" in res
+    assert "mean_hold_slip_m" in res

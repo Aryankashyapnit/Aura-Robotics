@@ -69,7 +69,7 @@ def run_single_leg_support_trials(n_trials: int = 20) -> Dict[str, Any]:
             for jn in ("j_waist_yaw", "j_l_shoulder_pitch", "j_r_shoulder_pitch"):
                 runner.targets[jn] = float(runner.targets[jn] + rng.uniform(-0.03, 0.03))
 
-        st_foot_x = 0.072 if support_leg == "left" else -0.072
+        st_foot_x = 0.074 if support_leg == "left" else -0.074
         st_foot_y = -0.028
         swing_z0 = float(runner.data.xpos[swing_body_id][2])
 
@@ -108,20 +108,22 @@ def run_single_leg_support_trials(n_trials: int = 20) -> Dict[str, Any]:
                 bounds = [(st_foot_x - 0.046, st_foot_x + 0.046, -0.11, 0.06)] * N
                 sup_arg = support_leg
                 tau = min(1.0, fsm.state_elapsed_s / 0.40) if phase == "SINGLE_SUPPORT" else 0.15
-                _, sw_lift = compute_swing_foot_target(tau, 0.0, 0.058, "SINGLE_SUPPORT")
+                _, sw_lift = compute_swing_foot_target(tau, 0.0, 0.053, "SINGLE_SUPPORT")
                 sls_duration_s += dt
             elif phase == "PRE_LANDING":
                 ref_x = st_foot_x
                 bounds = [(st_foot_x - 0.046, st_foot_x + 0.046, -0.11, 0.06)] * N
                 sup_arg = support_leg
                 tau = min(1.0, fsm.state_elapsed_s / 0.25)
-                _, sw_lift = compute_swing_foot_target(tau, 0.0, 0.058, "PRE_LANDING")
+                _, sw_lift = compute_swing_foot_target(tau, 0.0, 0.053, "PRE_LANDING")
             else:  # TOUCHDOWN, IMPACT_SETTLING, LOAD_TRANSFER
                 returned = True
-                alpha = min(1.0, fsm.state_elapsed_s / 0.45) if phase == "LOAD_TRANSFER" else 0.0
+                dual_now = bool(f_state["debouncedContacts"]["left"] and f_state["debouncedContacts"]["right"])
+                alpha = min(1.0, fsm.state_elapsed_s / 0.65) if (phase == "LOAD_TRANSFER" and dual_now) else 0.0
                 ref_x = st_foot_x * (1.0 - alpha)
                 bounds = [(-0.14, 0.14, -0.11, 0.06)] * N
-                sup_arg = None
+                # Bumpless transfer: keep swing-leg counterweight until load transfer is >50% complete
+                sup_arg = None if (phase == "LOAD_TRANSFER" and alpha > 0.50) else support_leg
                 sw_lift = 0.0
 
             ref_y = st_foot_y + 0.017  # -0.011 m neutral sagittal COM

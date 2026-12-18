@@ -1,12 +1,12 @@
 """
-MK-11 Section 7 & 9: Lightweight Contact-Aware Inverse-Dynamics Whole-Body Controller
+MK-12 Section 5: Dynamics-Informed Whole-Body Position Controller (WBC)
 with Compliant Landing Impedance.
 
-Note on Actuator Model:
-  Uses MuJoCo dynamics (mass matrix via mj_fullM, bias forces qfrc_bias, and site Jacobians
-  via mj_jacSite) to compute gravity/Coriolis feedforward and compliant impedance corrections,
-  mapped cleanly to the baseline aura_mk02.xml <position> actuators (q_cmd = q_des + tau_ff / kp)
-  so no external forces or XML actuator hacks are introduced.
+Honest Actuator Documentation:
+  Computes MuJoCo mass matrix (mj_fullM), bias forces (qfrc_bias), and COM/ZMP
+  feedback to generate dynamics-informed joint position targets for the baseline
+  aura_mk02.xml <position> actuators. This is a documented dynamics-informed
+  position-control formulation rather than direct torque-level inverse dynamics.
 """
 
 from __future__ import annotations
@@ -56,14 +56,11 @@ class InverseDynamicsWBC:
         err_y = com_y - float(com_ref_xy[1])
         self.last_com_err_xy = (round(err_x, 4), round(err_y, 4))
 
-        # 2. Lateral COM shift via hip_roll + stance ankle_roll
-        # Verified in MuJoCo: negative hip_roll (+ positive ankle_roll) moves COM toward +X (left foot)
-        if support_leg is None and abs(float(com_ref_xy[0])) < 0.015:
-            hip_roll_ff = 0.0
-            ankle_roll_corr = max(-0.24, min(0.24, -1.80 * err_x - 0.25 * vel_x))
-        else:
-            hip_roll_ff = max(-0.20, min(0.20, -1.05 * float(com_ref_xy[0]) + 1.80 * err_x + 0.32 * vel_x))
-            ankle_roll_corr = max(-0.24, min(0.24, -0.95 * hip_roll_ff - 1.40 * err_x - 0.22 * vel_x))
+        # 2. Unified lateral COM shift via hip_roll + stance ankle_roll (bumpless across all FSM states)
+        hip_roll_ff = max(-0.20, min(0.20, -1.05 * float(com_ref_xy[0]) + 1.45 * err_x + 0.28 * vel_x))
+        # Keep stance foot sole flat (-0.98 * hip_roll_ff) with small bounded compliance
+        ankle_trim = max(-0.035, min(0.035, -0.45 * err_x - 0.08 * vel_x))
+        ankle_roll_corr = max(-0.20, min(0.20, -0.98 * hip_roll_ff + ankle_trim))
         if support_leg == "left":
             targets["j_l_hip_roll"] = hip_roll_ff
             targets["j_r_hip_roll"] = -0.35 * hip_roll_ff  # swing leg counterweight

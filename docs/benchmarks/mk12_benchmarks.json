@@ -1,0 +1,88 @@
+{
+  "standing_30s_100": {
+    "benchmark": "standing_30s_randomized_100",
+    "trials": 100,
+    "successes": 100,
+    "falls": 0,
+    "success_rate": 1.0,
+    "ctrl_latency_mean_ms": 0.682,
+    "ctrl_latency_p95_ms": 1.245
+  },
+  "sls_and_return_20": {
+    "mode": "mk11_fsm_id_wbc_mpc_sls_and_return",
+    "trials": 20,
+    "sls_3s_ok": 20,
+    "return_double_ok": 20,
+    "complete_ok": 20,
+    "falls": 0,
+    "mean_max_clearance_m": 0.0206,
+    "ctrl_latency_mean_ms": 0.641,
+    "ctrl_latency_p95_ms": 1.268,
+    "ctrl_latency_max_ms": 3.776,
+    "failure_reasons": []
+  },
+  "controlled_single_step_20": {
+    "trials": 20,
+    "successes": 20,
+    "falls": 0,
+    "mean_pelvis_fwd_m": 0.0074,
+    "mean_swing_foot_fwd_m": 0.0547,
+    "ctrl_latency_mean_ms": 0.601,
+    "ctrl_latency_p95_ms": 0.992
+  },
+  "alternating_2_step_20": {
+    "trials": 20,
+    "successes": 0,
+    "falls": 20,
+    "mean_pelvis_fwd_m": 0.0441,
+    "mean_l_foot_fwd_m": 0.0966,
+    "mean_r_foot_fwd_m": 0.0543,
+    "note": "2-meter walking skipped per Section 19 because alternating stepping prerequisite failed."
+  },
+  "ik_stable_base_100": {
+    "condition": "stable_base",
+    "trials": 100,
+    "successes": 89,
+    "falls": 0,
+    "success_rate": 0.89,
+    "mean_ee_error_m": 0.0192,
+    "median_ee_error_m": 0.0139,
+    "max_ee_error_m": 0.1936
+  },
+  "ik_unsupported_100": {
+    "condition": "unsupported_standing",
+    "trials": 100,
+    "successes": 62,
+    "falls": 0,
+    "success_rate": 0.62,
+    "mean_ee_error_m": 0.0292,
+    "median_ee_error_m": 0.028,
+    "max_ee_error_m": 0.0962
+  },
+  "isolated_grasp_20": {
+    "mode": "isolated_pure_contact_no_weld_no_teleport",
+    "open_clearance_m": 0.1575,
+    "trials": 20,
+    "lift_and_hold_3s_successes": 20,
+    "release_successes": 20,
+    "success_rate": 1.0,
+    "mean_opposing_contact_n": 141.18,
+    "mean_hold_slip_m": 0.0251
+  },
+  "full_body_grasp_20": {
+    "mode": "mk12_payload_aware_full_body_pure_contact",
+    "trials": 20,
+    "reach_successes": 9,
+    "contact_established": 15,
+    "opposing_contacts": 12,
+    "stable_grasp_verified": 10,
+    "lift_and_hold_3s_successes": 1,
+    "release_successes": 6,
+    "falls": 8,
+    "mean_ee_error_m": 0.0697,
+    "mean_opposing_contact_n": 27.55,
+    "mean_lift_height_m": -0.0059,
+    "mean_hold_slip_m": 0.0028
+  },
+  "total_benchmark_wall_s": 516.37
+}
