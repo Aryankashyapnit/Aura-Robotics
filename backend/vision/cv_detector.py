@@ -39,20 +39,32 @@ class OpenCvPerceptionPipeline:
         self._next_track_id = 1
         self._prev_tracks: List[Tuple[int, str, float, float]] = []
 
-    def _assign_track_id(self, label: str, cx: float, cy: float) -> int:
-        best_id = None
-        best_dist = 42.0
-        for tid, tlabel, px, py in self._prev_tracks:
-            if tlabel != label:
-                continue
-            d = float(np.hypot(cx - px, cy - py))
-            if d < best_dist:
-                best_dist = d
-                best_id = tid
-        if best_id is None:
-            best_id = self._next_track_id
-            self._next_track_id += 1
-        return best_id
+    def _assign_tracks(self, detections: List[Dict[str, Any]]) -> None:
+        # Match the closest pairs first so contour order cannot steal a nearer match.
+        centers = []
+        candidates = []
+        for index, obj in enumerate(detections):
+            x, y, w, h = obj["bboxPx"]
+            cx, cy = x + w * 0.5, y + h * 0.5
+            centers.append((cx, cy))
+            for tid, label, px, py in self._prev_tracks:
+                if label == obj["label"]:
+                    distance = float(np.hypot(cx - px, cy - py))
+                    if distance < 42.0:
+                        candidates.append((distance, index, tid))
+
+        used = set()
+        for _, index, tid in sorted(candidates):
+            if tid not in used and "trackId" not in detections[index]:
+                detections[index]["trackId"] = tid
+                used.add(tid)
+
+        self._prev_tracks = []
+        for obj, (cx, cy) in zip(detections, centers):
+            if "trackId" not in obj:
+                obj["trackId"] = self._next_track_id
+                self._next_track_id += 1
+            self._prev_tracks.append((obj["trackId"], obj["label"], cx, cy))
 
     def detect_from_bgr(self, bgr: np.ndarray, fov_deg: float = 72.0) -> Dict[str, Any]:
         h, w = bgr.shape[:2]
@@ -61,7 +73,6 @@ class OpenCvPerceptionPipeline:
         kernel = np.ones((3, 3), np.uint8)
 
         detections: List[Dict[str, Any]] = []
-        new_tracks: List[Tuple[int, str, float, float]] = []
         grouped_masks: Dict[str, Tuple[np.ndarray, float]] = {}
 
         for label, low, high, nom_h in COLOR_PROFILES:
@@ -84,16 +95,10 @@ class OpenCvPerceptionPipeline:
                 solidity = area / max(1.0, float(bw * bh))
                 # Heuristic geometric segmentation score (NOT calibrated neural-network confidence)
                 seg_score = round(float(min(0.99, max(0.15, solidity * min(1.0, area / 450.0)))), 3)
-                cx_px = x + bw * 0.5
-                cy_px = y + bh * 0.5
-                tid = self._assign_track_id(label, cx_px, cy_px)
-                new_tracks.append((tid, label, cx_px, cy_px))
-
                 est_depth_m = round(float((fy * nom_h) / max(4, bh)), 3)
                 uncertainty_m = round(float(max(0.02, est_depth_m * 0.08)), 3)
                 detections.append(
                     {
-                        "trackId": tid,
                         "label": label,
                         "source": "opencv_image_inference",
                         "depthSource": "estimated_depth_pinhole",
@@ -106,14 +111,15 @@ class OpenCvPerceptionPipeline:
                     }
                 )
 
-        self._prev_tracks = new_tracks
         detections.sort(key=lambda d: d["areaPx"], reverse=True)
+        detections = detections[:12]
+        self._assign_tracks(detections)
         return {
             "source": "opencv_image_inference",
             "frameWidth": int(w),
             "frameHeight": int(h),
             "calibration": {"fx": round(float(fy), 2), "fy": round(float(fy), 2), "cx": w * 0.5, "cy": h * 0.5},
-            "detections": detections[:12],
+            "detections": detections,
         }
 
     def detect_from_base64(self, image_b64: str, fov_deg: float = 72.0) -> Dict[str, Any]:
