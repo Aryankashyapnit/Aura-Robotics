@@ -57,13 +57,14 @@ _BaseEnv = gym.Env if HAS_GYM else object
 class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
     """Gymnasium environment with real MuJoCo step/reset, reward shaping, and success flags."""
 
+    DEFAULT_TARGET = (-0.20, 0.85, 0.43)
     metadata = {"render_modes": []}
 
     def __init__(self, config: AuraRlConfig | None = None) -> None:
         super().__init__()
         self.config = config or AuraRlConfig()
         self.runner = AuraSimulationRunner()
-        self.target_pos: Tuple[float, float, float] = (-0.20, 0.85, 0.43)
+        self.target_pos: Tuple[float, float, float] = self.DEFAULT_TARGET
         self.step_count = 0
 
         if HAS_GYM:
@@ -119,6 +120,8 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
             st = self.runner.get_state_payload()
             cp = st.get("cubePosition", [-0.20, 0.785, 0.43])
             self.target_pos = (float(cp[0]), float(cp[1]) + 0.03, float(cp[2]))
+        else:
+            self.target_pos = self.DEFAULT_TARGET
         return self._get_obs(), {"simTime": 0.0, "task": self.config.task}
 
     def step(
