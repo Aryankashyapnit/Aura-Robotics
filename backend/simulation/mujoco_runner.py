@@ -82,6 +82,7 @@ def _mjcf_quat_to_threejs(wxyz: Tuple[float, float, float, float]) -> List[float
 class AuraSimulationRunner:
     def __init__(self) -> None:
         self.sim_time: float = 0.0
+        self._step_remainder = 0.0
         self.targets: Dict[str, float] = dict(NEUTRAL_POSE)
         self.angles: Dict[str, float] = dict(NEUTRAL_POSE)
         self.velocities: Dict[str, float] = {jid: 0.0 for jid in JOINT_IDS}
@@ -120,6 +121,7 @@ class AuraSimulationRunner:
 
     def reset(self) -> Dict[str, Any]:
         self.sim_time = 0.0
+        self._step_remainder = 0.0
         self.balance_target_xy = None
         self.targets = dict(NEUTRAL_POSE)
         self.angles = dict(NEUTRAL_POSE)
@@ -138,10 +140,12 @@ class AuraSimulationRunner:
 
     def step(self, dt: float = 1.0 / 60.0) -> Dict[str, float]:
         safe_dt = max(1e-4, min(0.05, dt))
-        self.sim_time += safe_dt
         if self.model is not None and self.data is not None:
             model_dt = max(1e-4, float(self.model.opt.timestep))
-            n_substeps = max(1, round(safe_dt / model_dt))
+            # Carry fractional time across control frames (e.g. 60 Hz over 500 Hz).
+            requested = safe_dt + self._step_remainder
+            n_substeps = round(requested / model_dt)
+            self._step_remainder = requested - n_substeps * model_dt
 
             for _ in range(n_substeps):
                 # Active standing balance feedback trim relative to foot support center (negative feedback)
@@ -183,6 +187,7 @@ class AuraSimulationRunner:
 
                 mujoco.mj_step(self.model, self.data)
 
+            self.sim_time = float(self.data.time)
             for jid in JOINT_IDS:
                 jid_idx = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_JOINT, jid)
                 if jid_idx >= 0:
@@ -195,6 +200,7 @@ class AuraSimulationRunner:
                 if act_idx >= 0:
                     self.torques[jid] = float(self.data.actuator_force[act_idx])
         else:
+            self.sim_time += safe_dt
             prev = dict(self.angles)
             self.angles = self.pd.step_kinematic(self.targets, self.angles, safe_dt, JOINT_LIMITS)
             for jid in JOINT_IDS:
