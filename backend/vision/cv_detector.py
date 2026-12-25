@@ -8,6 +8,7 @@ Never fabricates confidence scores; clearly distinguishes CV inference from grou
 from __future__ import annotations
 
 import base64
+import binascii
 from typing import Any, Dict, List, Tuple
 
 import cv2
@@ -118,9 +119,12 @@ class OpenCvPerceptionPipeline:
 
     def detect_from_base64(self, image_b64: str, fov_deg: float = 72.0) -> Dict[str, Any]:
         payload = image_b64.split(",", 1)[1] if "," in image_b64 else image_b64
-        raw = base64.b64decode(payload)
-        arr = np.frombuffer(raw, dtype=np.uint8)
-        bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        try:
+            raw = base64.b64decode(payload)
+        except (binascii.Error, ValueError):
+            raw = b""
+        # imdecode raises on an empty buffer instead of returning None.
+        bgr = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR) if raw else None
         if bgr is None:
             return {"source": "opencv_image_inference", "error": "Invalid image buffer", "detections": []}
         return self.detect_from_bgr(bgr, fov_deg=fov_deg)
