@@ -210,7 +210,7 @@ class SB3TrainingManager:
         max_steps: int = 100,
     ) -> Dict[str, Any]:
         eval_task = task or self.task
-        ckpt = checkpoint_path or self.checkpoint_path or os.path.join(CHECKPOINTS_DIR, f"sb3_ppo_{eval_task}.zip")
+        ckpt = checkpoint_path or os.path.join(CHECKPOINTS_DIR, f"sb3_ppo_{eval_task}.zip")
         if not os.path.exists(ckpt):
             return {"ok": False, "error": f"Checkpoint not found: {ckpt}"}
 
@@ -261,7 +261,7 @@ class SB3TrainingManager:
 
     def deploy(self, task: Optional[GymTaskId] = None, checkpoint_path: Optional[str] = None) -> Dict[str, Any]:
         eval_task = task or self.task
-        ckpt = checkpoint_path or self.checkpoint_path or os.path.join(CHECKPOINTS_DIR, f"sb3_ppo_{eval_task}.zip")
+        ckpt = checkpoint_path or os.path.join(CHECKPOINTS_DIR, f"sb3_ppo_{eval_task}.zip")
         if not os.path.exists(ckpt):
             return {"ok": False, "error": f"Checkpoint not found: {ckpt}"}
         self.deployed_model = PPO.load(ckpt, device="cpu")
