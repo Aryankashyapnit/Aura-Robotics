@@ -176,7 +176,7 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
             fwd_vel = 0.0
             if self.runner.data is not None:
                 # MJCF -Y is Three.js +Z forward
-                fwd_vel = float(-self.runner.data.qvel[1])
+                fwd_vel = float(-self.runner.data.joint("root_free").qvel[1])
             vel_err = abs(fwd_vel - self.config.target_walk_vel_mps)
             vel_track = math.exp(-4.0 * vel_err * vel_err)
             single_or_double = 0.6 if (contacts["left"] or contacts["right"]) else -1.0

@@ -162,7 +162,7 @@ class AuraSimulationRunner:
                             ref_x, ref_y = foot_cx, foot_cy + 0.017
                         err_x = float(com_mj[0]) - ref_x
                         err_y = float(com_mj[1]) - ref_y
-                        pelvis_vel = self.data.qvel[3:6]  # angular vel [wx, wy, wz]
+                        pelvis_vel = self.data.joint("root_free").qvel[3:6]  # angular vel [wx, wy, wz]
                         # +X rotation pitches backward (+Y in MJCF); err_y < 0 (forward lean) -> positive trim
                         ankle_pitch_trim = max(-0.26, min(0.26, -2.5 * err_y + 0.25 * float(pelvis_vel[0])))
                         ankle_roll_trim = max(-0.24, min(0.24, -2.4 * err_x + 0.22 * float(pelvis_vel[1])))
