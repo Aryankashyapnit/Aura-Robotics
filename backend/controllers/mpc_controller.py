@@ -136,8 +136,8 @@ class LipmMpcController:
 
         lb = np.array([b[0] for b in zmp_bounds_xy[:N]] + [b[2] for b in zmp_bounds_xy[:N]], dtype=np.float64)
         ub = np.array([b[1] for b in zmp_bounds_xy[:N]] + [b[3] for b in zmp_bounds_xy[:N]], dtype=np.float64)
-        # Ensure valid bounds even if degenerate
-        ub = np.maximum(lb + 1e-4, ub)
+        # OSQP supports equality constraints. Preserve fixed and narrow support regions.
+        ub = np.maximum(lb, ub)
 
         used_fallback = False
         status_str = "unknown"
@@ -147,10 +147,13 @@ class LipmMpcController:
             self._prob.update(q=q_vec, l=lb, u=ub)
             res = self._prob.solve()
             status_str = str(res.info.status)
-            if res.x is not None and np.all(np.isfinite(res.x)) and (
-                "solved" in status_str
+            if (
+                status_str in ("solved", "solved inaccurate")
+                and res.x is not None
+                and np.all(np.isfinite(res.x))
             ):
-                u_sol = np.asarray(res.x, dtype=np.float64)
+                # Solver tolerances can leave small violations. Project before prediction.
+                u_sol = np.clip(np.asarray(res.x, dtype=np.float64), lb, ub)
             else:
                 used_fallback = True
         except Exception as exc:
