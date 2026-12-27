@@ -10,7 +10,7 @@ Computes live MuJoCo ground truth and sensor-filtered state estimates:
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import mujoco  # type: ignore
 import numpy as np
@@ -37,11 +37,9 @@ class ContactAwareStateEstimator:
     def __init__(self, sensor_noise_std: float = 0.0) -> None:
         self.sensor_noise_std = sensor_noise_std
         self._rng = np.random.default_rng(1010)
-        self._prev_com: Optional[np.ndarray] = None
         self._com_vel_filt = np.zeros(3, dtype=np.float64)
 
     def reset(self) -> None:
-        self._prev_com = None
         self._com_vel_filt[:] = 0.0
 
     def estimate(self, model: Any, data: Any, dt: float = 1.0 / 60.0) -> Dict[str, Any]:
@@ -52,11 +50,12 @@ class ContactAwareStateEstimator:
 
         # Ground-truth COM & velocity
         com_gt = data.subtree_com[pelvis_id].copy() if pelvis_id >= 0 else np.array([0.0, 0.0, 0.94])
-        if self._prev_com is None:
-            raw_vel = data.qvel[0:3].copy()
+        # Read the instantaneous mass-weighted velocity, independent of polling cadence.
+        if pelvis_id >= 0:
+            mujoco.mj_subtreeVel(model, data)
+            raw_vel = data.subtree_linvel[pelvis_id].copy()
         else:
-            raw_vel = (com_gt - self._prev_com) / max(1e-4, dt)
-        self._prev_com = com_gt.copy()
+            raw_vel = np.zeros(3)
         self._com_vel_filt = 0.65 * self._com_vel_filt + 0.35 * raw_vel
 
         # Optional sensor noise for estimated state
@@ -65,7 +64,8 @@ class ContactAwareStateEstimator:
 
         torso_quat = data.xquat[torso_id].copy() if torso_id >= 0 else np.array([1.0, 0.0, 0.0, 0.0])
         torso_rpy = _quat_to_rpy(torso_quat)
-        ang_vel = data.qvel[3:6].copy()
+        # cvel stores world-aligned angular velocity first, including waist motion.
+        ang_vel = data.cvel[torso_id, :3].copy() if torso_id >= 0 else np.zeros(3)
 
         # Joint states & actuator effort
         joint_pos: Dict[str, float] = {}
