@@ -85,6 +85,7 @@ class SB3TrainingManager:
         self.checkpoint_path: Optional[str] = None
         self.error_message: Optional[str] = None
         self.reward_history: List[Dict[str, Any]] = []
+        self._lifecycle_lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
         self.deployed_model: Optional[PPO] = None
         self.deployed_task: Optional[GymTaskId] = None
@@ -116,22 +117,6 @@ class SB3TrainingManager:
         max_steps: int = 128,
         resume_checkpoint: Optional[str] = None,
     ) -> Dict[str, Any]:
-        if self.status == "training":
-            return self.get_status()
-
-        self.task = task
-        self.status = "training"
-        self.paused = False
-        self.stop_requested = False
-        self.episode_count = 0
-        self.timesteps = 0
-        self.target_timesteps = max(128, int(total_timesteps))
-        self.mean_reward = 0.0
-        self.mean_ep_len = 0.0
-        self.fall_count = 0
-        self.error_message = None
-        self.reward_history = []
-
         def _worker() -> None:
             try:
                 env = AuraHumanoidsGymEnv(AuraRlConfig(task=task, max_steps=max_steps))
@@ -177,8 +162,26 @@ class SB3TrainingManager:
                 self.error_message = str(exc)
                 self.status = "error"
 
-        self._thread = threading.Thread(target=_worker, daemon=True)
-        self._thread.start()
+        # A paused worker or a worker still saving after stop() owns this state.
+        with self._lifecycle_lock:
+            if self._thread is not None and self._thread.is_alive():
+                return self.get_status()
+
+            self.task = task
+            self.status = "training"
+            self.paused = False
+            self.stop_requested = False
+            self.episode_count = 0
+            self.timesteps = 0
+            self.target_timesteps = max(128, int(total_timesteps))
+            self.mean_reward = 0.0
+            self.mean_ep_len = 0.0
+            self.fall_count = 0
+            self.error_message = None
+            self.reward_history = []
+
+            self._thread = threading.Thread(target=_worker, daemon=True)
+            self._thread.start()
         return self.get_status()
 
     def pause(self) -> Dict[str, Any]:
@@ -194,12 +197,13 @@ class SB3TrainingManager:
         return self.get_status()
 
     def stop(self) -> Dict[str, Any]:
-        self.stop_requested = True
-        self.paused = False
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=3.0)
-        if self.status in ("training", "paused"):
-            self.status = "stopped"
+        with self._lifecycle_lock:
+            self.stop_requested = True
+            self.paused = False
+            if self._thread and self._thread.is_alive():
+                self._thread.join(timeout=3.0)
+            if self.status in ("training", "paused"):
+                self.status = "stopped"
         return self.get_status()
 
     def evaluate(
