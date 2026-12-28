@@ -54,6 +54,16 @@ class AuraRlConfig:
 _BaseEnv = gym.Env if HAS_GYM else object
 
 
+def right_hand_position(runner: AuraSimulationRunner) -> tuple[float, float, float]:
+    """Return the end-effector position in the policy’s Three.js frame."""
+    if runner.model is not None and runner.data is not None and mujoco is not None:
+        sid = mujoco.mj_name2id(runner.model, mujoco.mjtObj.mjOBJ_SITE, "r_hand_ee")
+        if sid >= 0:
+            p = runner.data.site_xpos[sid]
+            return (float(p[0]), float(p[2]), float(-p[1]))
+    return (-0.29, 0.78, 0.16)
+
+
 class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
     """Gymnasium environment with real MuJoCo step/reset, reward shaping, and success flags."""
 
@@ -75,12 +85,7 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
             )
 
     def _get_r_hand_three(self) -> Tuple[float, float, float]:
-        if self.runner.model is not None and self.runner.data is not None and mujoco is not None:
-            sid = mujoco.mj_name2id(self.runner.model, mujoco.mjtObj.mjOBJ_SITE, "r_hand_ee")
-            if sid >= 0:
-                p = self.runner.data.site_xpos[sid]
-                return (float(p[0]), float(p[2]), float(-p[1]))
-        return (-0.29, 0.78, 0.16)
+        return right_hand_position(self.runner)
 
     def _get_obs(self) -> np.ndarray:
         q = [self.runner.angles[jid] for jid in JOINT_IDS]

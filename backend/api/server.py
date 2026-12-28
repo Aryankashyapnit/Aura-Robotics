@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from backend.simulation.mujoco_runner import AuraSimulationRunner, HAS_MUJOCO, JOINT_IDS, JOINT_LIMITS, NEUTRAL_POSE
 from backend.controllers.state_estimator import ContactAwareStateEstimator
 from backend.controllers.mpc_controller import LipmMpcController
-from backend.training.gym_env_stub import AuraHumanoidsGymEnv, GymTaskId
+from backend.training.gym_env_stub import AuraHumanoidsGymEnv, GymTaskId, right_hand_position
 from backend.training.sb3_trainer import SB3TrainingManager
 from backend.vision.cv_detector import OpenCvPerceptionPipeline
 
@@ -257,7 +257,8 @@ async def websocket_sim(websocket: WebSocket) -> None:
                 q = [runner.angles[jid] for jid in JOINT_IDS]
                 qd = [runner.velocities[jid] for jid in JOINT_IDS]
                 com = st.get("comWorld", [0.0, 0.94, 0.01])
-                obs = np.array(q + qd + list(com) + [-0.29, 0.78, 0.16, -0.20, 0.85, 0.43], dtype=np.float32)
+                hand = right_hand_position(runner)
+                obs = np.array(q + qd + list(com) + list(hand) + [-0.20, 0.85, 0.43], dtype=np.float32)
                 action, _ = sb3_manager.deployed_model.predict(obs, deterministic=True)
                 targets: Dict[str, float] = {}
                 for idx, jid in enumerate(JOINT_IDS):
