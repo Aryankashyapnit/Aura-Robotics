@@ -252,6 +252,7 @@ async def websocket_sim(websocket: WebSocket) -> None:
             except asyncio.TimeoutError:
                 pass
 
+            invalid_action = False
             if operating_mode == "policy_execution" and sb3_manager.deployed_model is not None:
                 st = runner.get_state_payload(physics_hz=measured_hz)
                 q = [runner.angles[jid] for jid in JOINT_IDS]
@@ -259,15 +260,18 @@ async def websocket_sim(websocket: WebSocket) -> None:
                 com = st.get("comWorld", [0.0, 0.94, 0.01])
                 obs = np.array(q + qd + list(com) + [-0.29, 0.78, 0.16, -0.20, 0.85, 0.43], dtype=np.float32)
                 action, _ = sb3_manager.deployed_model.predict(obs, deterministic=True)
-                targets: Dict[str, float] = {}
-                for idx, jid in enumerate(JOINT_IDS):
-                    if idx < len(action):
-                        lo, hi = JOINT_LIMITS[jid]
-                        mid = 0.5 * (lo + hi)
-                        half = 0.5 * (hi - lo)
-                        base = NEUTRAL_POSE.get(jid, mid)
-                        targets[jid] = max(lo, min(hi, base + float(action[idx]) * half * 0.45))
-                runner.set_targets(targets)
+                # Clamping a NaN can silently turn it into the upper joint limit.
+                invalid_action = not np.isfinite(action).all()
+                if not invalid_action:
+                    targets: Dict[str, float] = {}
+                    for idx, jid in enumerate(JOINT_IDS):
+                        if idx < len(action):
+                            lo, hi = JOINT_LIMITS[jid]
+                            mid = 0.5 * (lo + hi)
+                            half = 0.5 * (hi - lo)
+                            base = NEUTRAL_POSE.get(jid, mid)
+                            targets[jid] = max(lo, min(hi, base + float(action[idx]) * half * 0.45))
+                    runner.set_targets(targets)
 
             runner.step(target_dt)
             now = time.perf_counter()
@@ -277,6 +281,8 @@ async def websocket_sim(websocket: WebSocket) -> None:
 
             payload = runner.get_state_payload(physics_hz=measured_hz)
             payload["operatingMode"] = operating_mode
+            if invalid_action:
+                payload["policyError"] = "Ignored non-finite policy action, keeping previous targets"
             await websocket.send_text(json.dumps(payload))
 
             spent = time.perf_counter() - loop_start

@@ -124,13 +124,14 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
     def step(
         self, action: Any
     ) -> Tuple[np.ndarray, float, bool, bool, Dict[str, Any]]:
-        self.step_count += 1
         dt = 1.0 / self.config.control_hz
 
         if isinstance(action, dict):
             self.runner.set_targets(action)
         else:
             arr = np.asarray(action, dtype=np.float64).ravel()
+            if not np.isfinite(arr).all():
+                raise ValueError("Policy actions must contain only finite values")
             targets: Dict[str, float] = {}
             for idx, jid in enumerate(JOINT_IDS):
                 if idx < len(arr):
@@ -142,6 +143,7 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
                     targets[jid] = max(lo, min(hi, base + float(arr[idx]) * half * 0.45))
             self.runner.set_targets(targets)
 
+        self.step_count += 1
         self.runner.step(dt)
         st = self.runner.get_state_payload(physics_hz=self.config.control_hz)
         com = st["comWorld"]
