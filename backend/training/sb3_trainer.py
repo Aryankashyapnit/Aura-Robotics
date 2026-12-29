@@ -136,7 +136,9 @@ class SB3TrainingManager:
             try:
                 env = AuraHumanoidsGymEnv(AuraRlConfig(task=task, max_steps=max_steps))
                 n_steps = min(max(64, batch_size * 2), max(64, self.target_timesteps))
-                if resume_checkpoint and os.path.exists(resume_checkpoint) and resume_checkpoint.endswith(".zip"):
+                if resume_checkpoint:
+                    if not resume_checkpoint.endswith(".zip") or not os.path.isfile(resume_checkpoint):
+                        raise ValueError(f"Expected an existing PPO .zip checkpoint: {resume_checkpoint}")
                     model = PPO.load(resume_checkpoint, env=env, device="cpu")
                 else:
                     model = PPO(
