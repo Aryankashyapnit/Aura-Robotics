@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, PositiveInt
 
 from backend.simulation.mujoco_runner import AuraSimulationRunner, HAS_MUJOCO, JOINT_IDS, JOINT_LIMITS, NEUTRAL_POSE
 from backend.controllers.state_estimator import ContactAwareStateEstimator
@@ -53,8 +53,8 @@ class TrainStartRequest(BaseModel):
 class EvalRequest(BaseModel):
     task: Optional[GymTaskId] = None
     checkpoint_path: Optional[str] = None
-    n_episodes: int = 3
-    max_steps: int = 100
+    n_episodes: PositiveInt = 3
+    max_steps: PositiveInt = 100
 
 
 class DeployRequest(BaseModel):

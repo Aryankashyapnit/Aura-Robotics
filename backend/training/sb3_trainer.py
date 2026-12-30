@@ -209,6 +209,9 @@ class SB3TrainingManager:
         n_episodes: int = 3,
         max_steps: int = 100,
     ) -> Dict[str, Any]:
+        if n_episodes < 1 or max_steps < 1:
+            return {"ok": False, "error": "n_episodes and max_steps must both be positive"}
+
         eval_task = task or self.task
         ckpt = checkpoint_path or self.checkpoint_path or os.path.join(CHECKPOINTS_DIR, f"sb3_ppo_{eval_task}.zip")
         if not os.path.exists(ckpt):
