@@ -65,6 +65,7 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
         self.runner = AuraSimulationRunner()
         self.target_pos: Tuple[float, float, float] = (-0.20, 0.85, 0.43)
         self.step_count = 0
+        self._follow_cube = False
 
         if HAS_GYM:
             self.action_space = spaces.Box(
@@ -112,10 +113,12 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
         if HAS_GYM:
             super().reset(seed=seed)
         self.step_count = 0
+        self._follow_cube = False
         self.runner.reset()
         if options and "target_pos" in options:
             self.target_pos = tuple(options["target_pos"])  # type: ignore[assignment]
         elif self.config.task == "object_grasping":
+            self._follow_cube = True
             st = self.runner.get_state_payload()
             cp = st.get("cubePosition", [-0.20, 0.785, 0.43])
             self.target_pos = (float(cp[0]), float(cp[1]) + 0.03, float(cp[2]))
@@ -148,7 +151,11 @@ class AuraHumanoidsGymEnv(_BaseEnv):  # type: ignore[misc]
         ee = self._get_r_hand_three()
         fall = bool(st.get("fallDetected", False))
 
-        if self.config.task == "target_tracking":
+        if self._follow_cube:
+            # Keep the same 3 cm grasp offset as reset, even after contact moves the cube.
+            x, y, z = st["cubePosition"]
+            self.target_pos = (x, y + 0.03, z)
+        elif self.config.task == "target_tracking":
             t = self.step_count * dt
             self.target_pos = (-0.22 + 0.12 * math.sin(t * 2.0), 0.90 + 0.06 * math.cos(t * 2.0), 0.43)
 
