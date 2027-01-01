@@ -118,11 +118,16 @@ class ContactAwareStateEstimator:
 
         l_active = l_fn > 2.0
         r_active = r_fn > 2.0
-        active_centers = []
-        if l_active:
-            active_centers.append(l_pos[:2])
-        if r_active:
-            active_centers.append(r_pos[:2])
+        # Project each active box sole into world XY before taking the MPC bounds.
+        sole_bounds = []
+        for geom, active in ((l_geom, l_active), (r_geom, r_active)):
+            if not active:
+                continue
+            rotation = data.geom_xmat[geom].reshape(3, 3)
+            half_size = model.geom_size[geom]
+            center = data.geom_xpos[geom, :2] - rotation[:2, 2] * half_size[2]
+            extent = np.abs(rotation[:2, :2]) @ half_size[:2]
+            sole_bounds.extend((center - extent, center + extent))
 
         if l_active and r_active:
             support_mode = "double"
@@ -133,14 +138,14 @@ class ContactAwareStateEstimator:
         else:
             support_mode = "flight"
 
-        if active_centers:
-            xs = [float(p[0]) for p in active_centers]
-            ys = [float(p[1]) for p in active_centers]
+        if sole_bounds:
+            lower = np.min(sole_bounds, axis=0)
+            upper = np.max(sole_bounds, axis=0)
             poly = {
-                "minX": round(min(xs) - 0.056, 4),
-                "maxX": round(max(xs) + 0.056, 4),
-                "minY": round(min(ys) - 0.110, 4),
-                "maxY": round(max(ys) + 0.110, 4),
+                "minX": round(float(lower[0]), 4),
+                "maxX": round(float(upper[0]), 4),
+                "minY": round(float(lower[1]), 4),
+                "maxY": round(float(upper[1]), 4),
             }
         else:
             poly = {"minX": 0.0, "maxX": 0.0, "minY": 0.0, "maxY": 0.0}
@@ -153,8 +158,8 @@ class ContactAwareStateEstimator:
         ]
 
         # Signed distance to support polygon boundary (positive = inside)
-        margin_x = min(cp_xy[0] - poly["minX"], poly["maxX"] - cp_xy[0]) if active_centers else -1.0
-        margin_y = min(cp_xy[1] - poly["minY"], poly["maxY"] - cp_xy[1]) if active_centers else -1.0
+        margin_x = min(cp_xy[0] - poly["minX"], poly["maxX"] - cp_xy[0]) if sole_bounds else -1.0
+        margin_y = min(cp_xy[1] - poly["minY"], poly["maxY"] - cp_xy[1]) if sole_bounds else -1.0
         stability_margin = round(min(margin_x, margin_y), 4)
 
         return {
